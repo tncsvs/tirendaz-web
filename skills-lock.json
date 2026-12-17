@@ -1,0 +1,75 @@
+{
+  "skills": {
+    "ai-seo": {
+      "commit": "913b9028f33948979784d5fe012f604d42eb9b7c",
+      "computedHash": "aef248b22656dbf33c8c08fc8eb07f735abf297b9b58fe5b190363f4d48fe024",
+      "skillPath": "skills/ai-seo/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "find-skills": {
+      "commit": "97dc068369c333513f644050f39315cb745d73d4",
+      "computedHash": "eef1286b68248a1e06278bc21833a44f61d0bc9bea17a3191cc2a254b15313c7",
+      "skillPath": "skills/find-skills/SKILL.md",
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "owasp-top-10-testing": {
+      "commit": "9ae36aca3a71f78928dac840468d507785d843b3",
+      "computedHash": "dc3518dd62ce6b048dad7a969adfe88ea8e4d8bb8fd9c8a1627b443c8a508996",
+      "skillPath": "skills/owasp-top-10-testing/SKILL.md",
+      "source": "usestrix/strix",
+      "sourceType": "github"
+    },
+    "seo-audit": {
+      "commit": "913b9028f33948979784d5fe012f604d42eb9b7c",
+      "computedHash": "387228e77445bde085ab9ed4041283af5209c412ad7e594f6b49cef4084d68ea",
+      "skillPath": "skills/seo-audit/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github"
+    },
+    "seo-geo": {
+      "commit": "532e23004c799894194d7c61dd5ef47b2c652f7c",
+      "computedHash": "3a38d9449cb57e24e14de88045865c237e974b2ccb3ef8127fa84582f5a702c8",
+      "skillPath": "skills/seo-geo/SKILL.md",
+      "source": "ReScienceLab/opc-skills",
+      "sourceType": "github"
+    },
+    "seo-hreflang": {
+      "commit": "f599db7b1f4dbc3208ae0991792fc4b52181290a",
+      "computedHash": "6fb719a897cf5001a8e5573983ed8b44dce8aaf3ec91755db145e56e43e4a7f8",
+      "skillPath": "skills/seo-hreflang/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "seo-schema": {
+      "commit": "f599db7b1f4dbc3208ae0991792fc4b52181290a",
+      "computedHash": "6e60de2c51da30ebd401f50fca8609feebe0d4f320d88b234bc2292c72e00698",
+      "skillPath": "skills/seo-schema/SKILL.md",
+      "source": "AgriciDaniel/claude-seo",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-security-review": {
+      "commit": "65d4efd2cd0b081d52101e9708792b944e4ddebb",
+      "computedHash": "4616411513f87759f62286ac51d099e14e113b3925e73baba020cf646b8c516e",
+      "skillPath": "plugins/code-security-skills/skills/web-security-review/SKILL.md",
+      "source": "OWASP/secure-agent-playbook",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,727 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { getDb } from '../../../db/database';
+import { isValidLang, LANG_LABELS, t, type Lang } from '../../../i18n/translations';
+import { buildApa7Citation, renderArticleMarkdown, type GlossaryTerm } from '../../../lib/markdown';
+
+const langParam = Astro.params.lang;
+const slug = Astro.params.slug;
+
+if (!isValidLang(langParam) || !slug) {
+  return Astro.redirect('/tr/', 302);
+}
+const lang: Lang = langParam;
+
+const db = getDb();
+const article = db.prepare(`
+  SELECT
+    a.*,
+    au.name AS author_name,
+    au.slug AS author_slug,
+    au.email AS author_email,
+    au.affiliation AS author_affiliation,
+    au.avatar_url AS author_avatar
+  FROM articles a
+  LEFT JOIN authors au ON au.id = a.author_id
+  WHERE a.lang = ? AND a.slug = ? AND a.status = 'published'
+  LIMIT 1
+`).get(lang, slug) as any;
+
+if (!article) {
+  return new Response('Makale bulunamadı', { status: 404 });
+}
+
+// Fetch sibling translations in the same group_id for hreflang & switcher
+const siblings = db.prepare(`
+  SELECT lang, slug FROM articles
+  WHERE group_id = ? AND status = 'published'
+`).all(article.group_id) as Array<{ lang: Lang; slug: string }>;
+
+const alternateLinks: Partial<Record<Lang, string>> = {};
+for (const s of siblings) {
+  alternateLinks[s.lang] = `/${s.lang}/makaleler/${s.slug}`;
+}
+
+// Fetch glossary terms for this language
+const glossary = db.prepare(`
+  SELECT term, definition FROM glossary_terms WHERE lang = ?
+`).all(lang) as GlossaryTerm[];
+
+const { html: renderedHtml, toc } = renderArticleMarkdown(article.content_md, glossary);
+
+type MarginItem = {
+  side: 'left' | 'right';
+  type: 'quote' | 'photo';
+  text?: string;
+  source?: string;
+  imageUrl?: string;
+  caption?: string;
+};
+
+let marginItems: MarginItem[] = [];
+try {
+  marginItems = JSON.parse(article.margin_items_json || '[]');
+} catch {
+  marginItems = [];
+}
+
+const leftMargins = marginItems.filter((m) => m.side === 'left');
+const rightMargins = marginItems.filter((m) => m.side === 'right');
+
+const siteUrl = (process.env.SITE_URL || 'https://www.tirendaz.com').replace(/\/$/, '');
+const persistentUrl = `${siteUrl}/${lang}/makaleler/${article.slug}`;
+const pdfSizeLabel = article.pdf_size_kb > 0
+  ? `${(article.pdf_size_kb / 1024).toFixed(2)} MB`
+  : 'PDF';
+
+const apaCitation = buildApa7Citation({
+  authorName: article.author_name || 'Tirendâz Geleneksel Türk Okçuluğu',
+  publishedAt: article.published_at,
+  title: article.title,
+  url: persistentUrl,
+  lang,
+});
+---
+
+<BaseLayout
+  lang={lang}
+  title={article.meta_title || `${article.title} | Tirendâz`}
+  description={article.meta_description || article.subtitle}
+  canonicalPath={`/${lang}/makaleler/${article.slug}`}
+  alternateLinks={alternateLinks}
+  isArticle={true}
+  activeNav="articles"
+>
+  <style>
+    /* EXARC-Style Academic Article Header */
+    .article-hero {
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 36px 28px 32px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 40px;
+      align-items: start;
+      border-bottom: 1px solid var(--border);
+    }
+    .article-hero h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(30px, 3.4vw, 44px);
+      line-height: 1.14;
+      margin: 0 0 18px;
+      color: var(--ink);
+    }
+    .academic-meta {
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.75;
+      color: var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .meta-line strong { font-weight: 700; }
+    .meta-pid { word-break: break-all; color: var(--ink-muted); }
+    .meta-issue { color: var(--accent-2); font-weight: 600; }
+    .meta-sep { color: var(--border); margin: 0 8px; }
+    .author-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 15px;
+    }
+    .author-link {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .author-link:hover { text-decoration: underline; }
+    .author-mail {
+      display: inline-flex;
+      align-items: center;
+      color: var(--ink-muted);
+      text-decoration: none;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .author-mail:hover { color: var(--accent); background: var(--surface); }
+    .author-affil {
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      margin-top: -4px;
+    }
+
+    .article-cover-wrap {
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #1c201e;
+      aspect-ratio: 16 / 10;
+      cursor: zoom-in;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.09);
+    }
+    .article-cover-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .article-cover-cap {
+      margin-top: 8px;
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* EXARC 3-Column Wide Spread */
+    .exarc-grid {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 76ch) 290px;
+      gap: 36px;
+      align-items: start;
+    }
+    .exarc-grid.focus-mode {
+      grid-template-columns: minmax(0, 78ch);
+      justify-content: center;
+    }
+    .exarc-grid.focus-mode .margin-col { display: none; }
+
+    .margin-col { display: flex; flex-direction: column; gap: 68px; }
+    .margin-col.right-col { padding-top: 24px; }
+
+    /* Sticky Left TOC + Compact In-Page Reading Progress Widget */
+    .toc-box {
+      position: sticky;
+      top: 84px;
+      font-family: var(--font-ui);
+      padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .progress-inline {
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .progress-inline-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .progress-inline-bar {
+      height: 5px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-inline-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.12s;
+    }
+
+    .toc-box h4 { margin: 0 0 10px; font-size: 13px; color: var(--ink); }
+    .toc-box ul { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--border); }
+    .toc-box li { padding: 5px 0 5px 12px; font-size: 12.5px; }
+    .toc-box li a { color: var(--ink-muted); text-decoration: none; }
+    .toc-box li a:hover { color: var(--accent); }
+
+    /* EXARC Interactive Scroll-Revealed Margin Callouts */
+    .exarc-callout {
+      opacity: 0;
+      transform: translateX(var(--slide-x, -22px));
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .exarc-callout.right { --slide-x: 22px; }
+    .exarc-callout.visible { opacity: 1; transform: translateX(0); }
+
+    .pull-quote-card {
+      border-left: 3px solid var(--accent-2);
+      padding: 14px 16px;
+      background: var(--surface);
+      border-radius: 0 var(--radius) var(--radius) 0;
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    .pull-quote-card::before {
+      content: "“";
+      display: block;
+      font-size: 38px;
+      line-height: 0.7;
+      color: var(--accent-2);
+      margin-bottom: 6px;
+      font-style: normal;
+    }
+    .pull-quote-src {
+      display: block;
+      margin-top: 10px;
+      font-style: normal;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .margin-photo-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: zoom-in;
+    }
+    .margin-photo-card img { width: 100%; height: 185px; object-fit: cover; display: block; }
+    .margin-photo-cap {
+      padding: 10px 12px;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+    }
+
+    /* Center Reading Prose (with Copy Protection) */
+    .article-prose {
+      font-size: var(--reader-size, 18.5px);
+      line-height: 1.8;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .article-prose :global(h2) {
+      font-family: var(--font-serif);
+      font-size: 29px;
+      margin: 34px 0 12px;
+      color: var(--accent);
+    }
+    .article-prose :global(h3) {
+      font-family: var(--font-serif);
+      font-size: 23px;
+      margin: 26px 0 10px;
+    }
+    .article-prose :global(p) { margin: 0 0 20px; }
+    .article-prose :global(.inline-figure) {
+      margin: 28px 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--surface);
+      cursor: zoom-in;
+    }
+    .article-prose :global(.inline-figure img) {
+      width: 100%;
+      max-height: 420px;
+      object-fit: cover;
+      display: block;
+    }
+    .article-prose :global(.inline-figure figcaption) {
+      padding: 10px 16px;
+      font-family: var(--font-ui);
+      font-size: 13px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .tldr-box {
+      background: var(--surface);
+      border-left: 3px solid var(--accent);
+      padding: 18px 22px;
+      margin: 0 0 28px;
+      font-size: 16px;
+      line-height: 1.62;
+    }
+    .tldr-box strong {
+      font-family: var(--font-ui);
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+      color: var(--accent);
+    }
+
+    /* Glossary Tooltip */
+    .article-prose :global(.glossary-term) {
+      border-bottom: 1.5px dashed var(--accent-2);
+      color: var(--accent);
+      font-weight: 500;
+      cursor: help;
+      position: relative;
+    }
+    .article-prose :global(.glossary-tip) {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 260px;
+      background: #14181C;
+      color: #F3F4F6;
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      line-height: 1.5;
+      padding: 10px 12px;
+      border-radius: 6px;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.28);
+      z-index: 30;
+      font-weight: 400;
+    }
+    .article-prose :global(.glossary-term:hover .glossary-tip),
+    .article-prose :global(.glossary-term:focus .glossary-tip) { display: block; }
+
+    .apa-box {
+      margin-top: 40px;
+      padding: 18px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .apa-box code {
+      display: block;
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-family: var(--font-serif);
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    @media (max-width: 1120px) {
+      .exarc-grid { grid-template-columns: 1fr; }
+      .toc-box { position: static; }
+    }
+    @media (max-width: 860px) {
+      .article-hero { grid-template-columns: 1fr; padding: 24px 16px; }
+    }
+  </style>
+
+  <!-- EXARC-Style Academic Article Header -->
+  <section class="article-hero">
+    <div>
+      <h1>{article.title}</h1>
+
+      <div class="academic-meta">
+        <div class="meta-line">
+          <strong>{t(lang, 'persistentId')}:</strong>{' '}
+          <span class="meta-pid">{persistentUrl}</span>
+        </div>
+
+        <div class="meta-line">
+          <span class="meta-issue">{article.category}</span>
+          <span class="meta-sep">|</span>
+          <strong>{t(lang, 'pubDate')}:</strong> {article.published_at}
+          <span class="meta-sep">|</span>
+          <span>{article.reading_time_min} {t(lang, 'minRead')}</span>
+        </div>
+
+        <div id="pdf" style="margin: 6px 0;">
+          <a href={`/api/pdf/${lang}/${article.slug}`} class="pdf-pill-btn">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="12" y1="18" x2="12" y2="12"></line>
+              <polyline points="9 15 12 18 15 15"></polyline>
+            </svg>
+            <span>{t(lang, 'downloadPdf')} ({pdfSizeLabel})</span>
+          </a>
+        </div>
+
+        {article.author_name && article.author_slug && (
+          <div>
+            <div class="author-row">
+              <strong>{t(lang, 'authorsLabel')}:</strong>
+              <a class="author-link" href={`/${lang}/yazarlar/${article.author_slug}`}>
+                {article.author_name}<sup>1</sup>
+              </a>
+              {article.author_email && (
+                <a
+                  class="author-mail"
+                  href={`mailto:${article.author_email}`}
+                  title={`${t(lang, 'emailAuthor')}: ${article.author_email}`}
+                  aria-label={t(lang, 'emailAuthor')}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                  </svg>
+                </a>
+              )}
+            </div>
+            {article.author_affiliation && (
+              <div class="author-affil"><sup>1</sup> {article.author_affiliation}</div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+
+    {article.cover_image && (
+      <div>
+        <div
+          class="article-cover-wrap"
+          data-lightbox-src={article.cover_image}
+          data-lightbox-cap={article.cover_caption || article.title}
+        >
+          <img src={article.cover_image} alt={article.title} />
+        </div>
+        {article.cover_caption && <div class="article-cover-cap">{article.cover_caption}</div>}
+      </div>
+    )}
+  </section>
+
+  <!-- EXARC 3-Column Wide Spread -->
+  <div id="exarcGrid" class="exarc-grid" data-article-id={article.id} data-lang={lang} data-reading-time={article.reading_time_min} data-min-left={t(lang, 'minLeft')} data-apa={apaCitation}>
+    <!-- LEFT MARGIN: Sticky TOC + Compact In-Page Reading Progress + Left Callouts -->
+    <aside class="margin-col">
+      <div class="toc-box">
+        <div class="progress-inline">
+          <div class="progress-inline-head">
+            <span id="inlinePct">%0</span>
+            <span id="inlineRem">~{article.reading_time_min} {t(lang, 'minLeft')}</span>
+          </div>
+          <div class="progress-inline-bar">
+            <div id="inlineFill" class="progress-inline-fill"></div>
+          </div>
+          <button type="button" id="ttsBtn" style="margin-top:10px; width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--ink); font-family:var(--font-ui); font-size:12px; font-weight:600; cursor:pointer;">
+            🔊 {t(lang, 'listen')}
+          </button>
+        </div>
+
+        <h4>{t(lang, 'tocTitle')}</h4>
+        <ul>
+          {toc.map((item) => (
+            <li style={item.level === 3 ? 'padding-left:22px;' : ''}>
+              <a href={`#${item.id}`}>{item.text}</a>
+            </li>
+          ))}
+        </ul>
+
+        {siblings.length > 1 && (
+          <div style="margin-top:16px; padding-top:12px; border-top:1px solid var(--border); font-size:12px; color:var(--ink-muted);">
+            <div style="margin-bottom:6px;">{t(lang, 'otherLangs')}</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              {siblings.filter((s) => s.lang !== lang).map((s) => (
+                <a href={`/${s.lang}/makaleler/${s.slug}`} style="padding:2px 8px; border:1px solid var(--border); border-radius:4px; text-decoration:none; font-weight:600;">
+                  {LANG_LABELS[s.lang].name}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {leftMargins.map((m) => (
+        <div class="exarc-callout">
+          {m.type === 'quote' ? (
+            <div class="pull-quote-card">
+              {m.text}
+              {m.source && <span class="pull-quote-src">— {m.source}</span>}
+            </div>
+          ) : (
+            <div class="margin-photo-card" data-lightbox-src={m.imageUrl} data-lightbox-cap={m.caption || ''}>
+              <img src={m.imageUrl} alt={m.caption || ''} loading="lazy" />
+              {m.caption && <div class="margin-photo-cap">{m.caption}</div>}
+            </div>
+          )}
+        </div>
+      ))}
+    </aside>
+
+    <!-- CENTER WIDE READING COLUMN -->
+    <article id="articleProse" class="article-prose">
+      {article.tldr && (
+        <div class="tldr-box">
+          <strong>{t(lang, 'tldrTitle')}</strong>
+          {article.tldr}
+        </div>
+      )}
+
+      <div set:html={renderedHtml} />
+
+      <div class="apa-box">
+        <strong>{t(lang, 'apaTitle')}</strong>
+        <div style="margin-top:4px; color:var(--ink-muted);">{t(lang, 'copyNotice')}</div>
+        <code>{apaCitation}</code>
+      </div>
+    </article>
+
+    <!-- RIGHT MARGIN: EXARC Interactive Photos & Pull-Quotes -->
+    <aside class="margin-col right-col">
+      {rightMargins.map((m) => (
+        <div class="exarc-callout right">
+          {m.type === 'quote' ? (
+            <div class="pull-quote-card">
+              {m.text}
+              {m.source && <span class="pull-quote-src">— {m.source}</span>}
+            </div>
+          ) : (
+            <div class="margin-photo-card" data-lightbox-src={m.imageUrl} data-lightbox-cap={m.caption || ''}>
+              <img src={m.imageUrl} alt={m.caption || ''} loading="lazy" />
+              {m.caption && <div class="margin-photo-cap">{m.caption}</div>}
+            </div>
+          )}
+        </div>
+      ))}
+    </aside>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var grid = document.getElementById('exarcGrid');
+      var prose = document.getElementById('articleProse');
+      if (!grid || !prose) return;
+
+      var totalMin = Number(grid.getAttribute('data-reading-time') || '5');
+      var minLeftLabel = grid.getAttribute('data-min-left') || 'dk kaldı';
+      var apaText = grid.getAttribute('data-apa') || '';
+
+      // 1. Live Reading Progress (hairline top + compact in-page TOC widget)
+      var topBar = document.getElementById('topHairlineProgress');
+      var inlineFill = document.getElementById('inlineFill');
+      var inlinePct = document.getElementById('inlinePct');
+      var inlineRem = document.getElementById('inlineRem');
+
+      function updateProgress() {
+        var max = document.documentElement.scrollHeight - window.innerHeight;
+        var pct = max > 0 ? Math.min(100, Math.max(0, Math.round((window.scrollY / max) * 100))) : 0;
+        if (topBar) topBar.style.width = pct + '%';
+        if (inlineFill) inlineFill.style.width = pct + '%';
+        if (inlinePct) inlinePct.textContent = '%' + pct;
+        if (inlineRem) {
+          var rem = Math.max(1, Math.round(totalMin * (1 - pct / 100)));
+          inlineRem.textContent = pct >= 98 ? 'Tamamlandı' : '~' + rem + ' ' + minLeftLabel;
+        }
+      }
+      window.addEventListener('scroll', updateProgress, { passive: true });
+      updateProgress();
+
+      // 2. EXARC Scroll-Reveal for Left/Right Margin Items
+      var callouts = document.querySelectorAll('.exarc-callout');
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) entry.target.classList.add('visible');
+          });
+        }, { threshold: 0.1 });
+        callouts.forEach(function (el) { io.observe(el); });
+      } else {
+        callouts.forEach(function (el) { el.classList.add('visible'); });
+      }
+
+      // 3. Bottom-Right Appearance Controls (Font Size & Focus Mode)
+      var size = 18.5;
+      var decBtn = document.getElementById('fontDecBtn');
+      var incBtn = document.getElementById('fontIncBtn');
+      var focusBtn = document.getElementById('focusModeBtn');
+      if (decBtn) decBtn.addEventListener('click', function () { size = Math.max(15, size - 1.5); prose.style.setProperty('--reader-size', size + 'px'); });
+      if (incBtn) incBtn.addEventListener('click', function () { size = Math.min(24, size + 1.5); prose.style.setProperty('--reader-size', size + 'px'); });
+      if (focusBtn) focusBtn.addEventListener('click', function () { grid.classList.toggle('focus-mode'); });
+
+      // 4. Copy Protection + Automatic APA 7 Citation + Zero-Width Invisible Watermark
+      function encodeZeroWidth(str) {
+        var out = '\u200B';
+        for (var i = 0; i < str.length; i++) {
+          var bin = str.charCodeAt(i).toString(2).padStart(8, '0');
+          for (var b = 0; b < 8; b++) out += bin[b] === '1' ? '\u200C' : '\u200D';
+        }
+        return out + '\u200B';
+      }
+      prose.addEventListener('contextmenu', function (e) {
+        if (!e.target.closest('.apa-box')) e.preventDefault();
+      });
+      document.addEventListener('copy', function (e) {
+        var sel = window.getSelection();
+        if (!sel || !sel.toString().trim()) return;
+        if (e.target && e.target.closest && e.target.closest('.apa-box')) return;
+        e.preventDefault();
+        var wm = encodeZeroWidth('TZ:' + (grid.getAttribute('data-article-id') || '0') + ':' + new Date().toISOString().slice(0, 10));
+        var payload = sel.toString() + wm + '\n\nKaynak (APA 7): ' + apaText;
+        if (e.clipboardData) e.clipboardData.setData('text/plain', payload);
+      });
+
+      // 4b. Sesli Dinle (Web Speech API)
+      var ttsBtn = document.getElementById('ttsBtn');
+      var speaking = false;
+      if (ttsBtn && 'speechSynthesis' in window) {
+        var langMap = { tr: 'tr-TR', en: 'en-US', hu: 'hu-HU', pl: 'pl-PL' };
+        ttsBtn.addEventListener('click', function () {
+          if (speaking) {
+            window.speechSynthesis.cancel();
+            speaking = false;
+            ttsBtn.textContent = '🔊 Dinle';
+            return;
+          }
+          var utter = new SpeechSynthesisUtterance((prose.innerText || '').slice(0, 12000));
+          utter.lang = langMap[grid.getAttribute('data-lang') || 'tr'] || 'tr-TR';
+          utter.onend = function () { speaking = false; ttsBtn.textContent = '🔊 Dinle'; };
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(utter);
+          speaking = true;
+          ttsBtn.textContent = '⏹ Durdur';
+        });
+        window.addEventListener('beforeunload', function () { window.speechSynthesis.cancel(); });
+      }
+
+      // 4c. Kaldığın Yerden Devam Et (Resume Reading)
+      var resumeKey = 'tz_pos_' + (grid.getAttribute('data-article-id') || '0');
+      try {
+        var savedPct = Number(localStorage.getItem(resumeKey) || '0');
+        if (savedPct >= 15 && savedPct <= 92) {
+          var toast = document.createElement('button');
+          toast.type = 'button';
+          toast.textContent = 'Kaldığınız yerden devam edin (%' + savedPct + ')';
+          toast.style.cssText = 'position:fixed; bottom:20px; left:20px; z-index:150; background:#1E4D3B; color:#fff; border:none; padding:10px 16px; border-radius:99px; font-family:var(--font-ui); font-size:13px; font-weight:600; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,0.2);';
+          toast.addEventListener('click', function () {
+            var max = document.documentElement.scrollHeight - window.innerHeight;
+            window.scrollTo({ top: Math.round((savedPct / 100) * max), behavior: 'smooth' });
+            toast.remove();
+          });
+          document.body.appendChild(toast);
+          setTimeout(function () { if (toast.parentNode) toast.remove(); }, 9000);
+        }
+        window.addEventListener('scroll', function () {
+          var max = document.documentElement.scrollHeight - window.innerHeight;
+          if (max > 0) {
+            var p = Math.round((window.scrollY / max) * 100);
+            if (p > 5) localStorage.setItem(resumeKey, String(p));
+          }
+        }, { passive: true });
+      } catch (e) {}
+
+      // 5. Cookieless KVKK/GDPR-Compliant Reading & Scroll Completion Tracker
+      var artId = Number(grid.getAttribute('data-article-id') || '0');
+      var artLang = grid.getAttribute('data-lang') || 'tr';
+      var startTs = Date.now();
+      var maxScroll = 0;
+      window.addEventListener('scroll', function () {
+        var m = document.documentElement.scrollHeight - window.innerHeight;
+        if (m > 0) maxScroll = Math.max(maxScroll, Math.min(100, Math.round((window.scrollY / m) * 100)));
+      }, { passive: true });
+      function sendTrack() {
+        if (!artId) return;
+        var payload = JSON.stringify({
+          articleId: artId,
+          lang: artLang,
+          scrollDepth: maxScroll,
+          readSeconds: Math.round((Date.now() - startTs) / 1000),
+          referrer: document.referrer || ''
+        });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/track', new Blob([payload], { type: 'application/json' }));
+        } else {
+          fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
+        }
+      }
+      setTimeout(sendTrack, 2500);
+      window.addEventListener('pagehide', sendTrack);
+    })();
+  </script>
+</BaseLayout>

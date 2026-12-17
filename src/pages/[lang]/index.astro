@@ -1,0 +1,492 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import BowAnatomyInteractive from '../../components/BowAnatomyInteractive.astro';
+import { getDb } from '../../db/database';
+import { isValidLang, t, type Lang } from '../../i18n/translations';
+
+const langParam = Astro.params.lang;
+if (!isValidLang(langParam)) {
+  return Astro.redirect('/tr/', 302);
+}
+const lang: Lang = langParam;
+
+const db = getDb();
+const articles = db.prepare(`
+  SELECT
+    a.id, a.slug, a.title, a.subtitle, a.cover_image, a.cover_caption,
+    a.category, a.published_at, a.reading_time_min, a.pdf_size_kb,
+    au.name AS author_name, au.slug AS author_slug, au.email AS author_email
+  FROM articles a
+  LEFT JOIN authors au ON au.id = a.author_id
+  WHERE a.lang = ? AND a.status = 'published'
+  ORDER BY a.published_at DESC, a.id DESC
+  LIMIT 12
+`).all(lang) as Array<{
+  id: number;
+  slug: string;
+  title: string;
+  subtitle: string;
+  cover_image: string;
+  cover_caption: string;
+  category: string;
+  published_at: string;
+  reading_time_min: number;
+  pdf_size_kb: number;
+  author_name: string | null;
+  author_slug: string | null;
+  author_email: string | null;
+}>;
+
+const featured = articles.find((a) => a.cover_image) || articles[0] || null;
+const latest = articles.filter((a) => !featured || a.id !== featured.id).slice(0, 9);
+
+const popularTerms: Record<Lang, string[]> = {
+  tr: ['zihgîr', 'mecrâ', 'sinir tutkalı', 'Kırım Tatar yayı', 'kabza'],
+  en: ['majra', 'thumb ring', 'flight archery', 'composite bow'],
+  hu: ['majra', 'távlövészet', 'zihgir'],
+  pl: ['majra', 'zekier', 'łucznictwo tureckie'],
+};
+---
+
+<BaseLayout
+  lang={lang}
+  title={`Tirendâz — ${t(lang, 'siteTag')}`}
+  description={t(lang, 'heroSubtitle')}
+  canonicalPath={`/${lang}/`}
+  alternateLinks={{ tr: '/tr/', en: '/en/', hu: '/hu/', pl: '/pl/' }}
+  activeNav="home"
+>
+  <style>
+    /* Opening Splash Hero with Original Tirendaz Visual + Subtle Three.js */
+    .splash-hero {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #101715 0%, #172721 60%, #111514 100%);
+      color: #F4F5F2;
+      border-bottom: 1px solid #242C28;
+    }
+    #threeCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.72;
+    }
+    .splash-inner {
+      position: relative;
+      z-index: 2;
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 46px 28px 50px;
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .orig-logo-frame {
+      background: rgba(0,0,0,0.48);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      backdrop-filter: blur(6px);
+    }
+    .orig-logo-frame img {
+      max-width: 100%;
+      max-height: 185px;
+      object-fit: contain;
+    }
+    .splash-copy h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(30px, 3.4vw, 44px);
+      line-height: 1.15;
+      margin: 0 0 12px;
+      font-weight: 600;
+      color: #FFFFFF;
+    }
+    .splash-copy p {
+      font-size: 17px;
+      line-height: 1.6;
+      color: #D2DBD6;
+      max-width: 68ch;
+      margin: 0 0 24px;
+    }
+
+    /* Prominent User-Friendly Search Bar */
+    .big-search-wrap { max-width: 780px; font-family: var(--font-ui); }
+    .big-search-box {
+      display: flex;
+      align-items: center;
+      background: #FFFFFF;
+      border: 2px solid rgba(255,255,255,0.22);
+      border-radius: 10px;
+      padding: 6px 8px 6px 18px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.28);
+      gap: 10px;
+    }
+    .big-search-box:focus-within {
+      border-color: #6EE7B7;
+      box-shadow: 0 0 0 4px rgba(30,77,59,0.35);
+    }
+    .big-search-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 15.5px;
+      font-family: var(--font-ui);
+      color: #1D2124;
+      background: transparent;
+      padding: 8px 0;
+    }
+    .big-search-btn {
+      background: #1E4D3B;
+      color: #fff;
+      border: none;
+      padding: 11px 22px;
+      border-radius: 7px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: var(--font-ui);
+      cursor: pointer;
+    }
+    .search-hints {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #B9C5BE;
+    }
+    .hint-tag {
+      background: rgba(255,255,255,0.1);
+      color: #E7EFEA;
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 3px 10px;
+      border-radius: 99px;
+      text-decoration: none;
+      font-size: 12px;
+    }
+    .hint-tag:hover { background: rgba(255,255,255,0.22); }
+
+    /* Featured Lead Article with Cover Photo */
+    .lead-article-card {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 40px;
+      align-items: center;
+    }
+    .lead-photo-wrap {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #1f2422;
+      aspect-ratio: 16 / 10;
+      cursor: zoom-in;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.09);
+    }
+    .lead-photo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .lead-photo-badge {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      background: rgba(15,20,18,0.82);
+      color: #fff;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 4px;
+    }
+    .lead-meta {
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-2);
+      margin-bottom: 10px;
+    }
+    .lead-title {
+      font-family: var(--font-serif);
+      font-size: clamp(28px, 3vw, 40px);
+      line-height: 1.16;
+      margin: 0 0 12px;
+    }
+    .lead-title a { color: var(--ink); text-decoration: none; }
+    .lead-title a:hover { color: var(--accent); }
+    .lead-author-line {
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .lead-author-line a { color: var(--accent); font-weight: 600; text-decoration: none; }
+    .lead-author-line a:hover { text-decoration: underline; }
+    .lead-excerpt {
+      font-size: 17.5px;
+      line-height: 1.68;
+      color: var(--ink-muted);
+      margin: 0 0 22px;
+    }
+
+    /* Latest Articles Distinct Tone Band */
+    .latest-band {
+      background: var(--latest-bg);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .section-head { margin-bottom: 26px; }
+    .section-head h2 { font-family: var(--font-serif); font-size: 32px; margin: 0; }
+    .section-head p { font-family: var(--font-ui); font-size: 14px; color: var(--ink-muted); margin: 6px 0 0; }
+
+    .latest-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+    }
+    .latest-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .latest-thumb { aspect-ratio: 16 / 9; overflow: hidden; background: #222; }
+    .latest-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .latest-body { padding: 20px; display: flex; flex-direction: column; flex: 1; gap: 8px; }
+    .latest-cat { font-family: var(--font-ui); font-size: 12px; font-weight: 600; color: var(--accent-2); }
+    .latest-body h3 { font-family: var(--font-serif); font-size: 21px; line-height: 1.28; margin: 0; }
+    .latest-body h3 a { color: var(--ink); text-decoration: none; }
+    .latest-body h3 a:hover { color: var(--accent); }
+    .latest-body p { font-size: 15px; line-height: 1.58; color: var(--ink-muted); margin: 0; }
+    .latest-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Hakkımızda Band */
+    .about-band { background: var(--about-bg); }
+    .about-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 0.7fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .about-grid h2 { font-family: var(--font-serif); font-size: 34px; margin: 0 0 14px; }
+    .about-grid p { font-size: 17px; line-height: 1.72; color: var(--ink-muted); margin: 0 0 16px; }
+    .about-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; font-family: var(--font-ui); }
+    .about-stat { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+    .about-stat strong { display: block; font-size: 24px; color: var(--accent); margin-bottom: 4px; }
+    .about-stat span { font-size: 13px; color: var(--ink-muted); }
+
+    @media (max-width: 900px) {
+      .splash-inner, .lead-article-card, .latest-grid, .about-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+
+  <!-- Opening Splash Hero -->
+  <section class="splash-hero">
+    <canvas id="threeCanvas" aria-hidden="true"></canvas>
+    <div class="splash-inner">
+      <div class="orig-logo-frame">
+        <img src="https://www.tirendaz.com/img/tirendaz_logo.png" alt="Tirendâz Geleneksel Türk Okçuluğu" />
+      </div>
+
+      <div class="splash-copy">
+        <h1>{t(lang, 'heroTitle')}</h1>
+        <p>{t(lang, 'heroSubtitle')}</p>
+
+        <form class="big-search-wrap" action={`/${lang}/arama`} method="get">
+          <div class="big-search-box">
+            <span style="font-size:18px; color:#525B63;" aria-hidden="true">⌕</span>
+            <input
+              class="big-search-input"
+              type="search"
+              name="q"
+              placeholder={t(lang, 'searchPlaceholder')}
+              aria-label={t(lang, 'searchButton')}
+              required
+            />
+            <button type="submit" class="big-search-btn">{t(lang, 'searchButton')}</button>
+          </div>
+          <div class="search-hints">
+            <span>{t(lang, 'popularSearches')}</span>
+            {popularTerms[lang].map((term) => (
+              <a class="hint-tag" href={`/${lang}/arama?q=${encodeURIComponent(term)}`}>{term}</a>
+            ))}
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Featured Lead Article -->
+  {featured && (
+    <section class="wide-container">
+      <div class="lead-article-card">
+        <div
+          class="lead-photo-wrap"
+          data-lightbox-src={featured.cover_image}
+          data-lightbox-cap={featured.cover_caption || featured.title}
+        >
+          <img src={featured.cover_image} alt={featured.title} />
+          <span class="lead-photo-badge">{t(lang, 'featuredBadge')}</span>
+        </div>
+
+        <div>
+          <div class="lead-meta">
+            {featured.category} · {featured.reading_time_min} {t(lang, 'minRead')} · {featured.published_at}
+          </div>
+          <h2 class="lead-title">
+            <a href={`/${lang}/makaleler/${featured.slug}`}>{featured.title}</a>
+          </h2>
+          {featured.author_name && featured.author_slug && (
+            <div class="lead-author-line">
+              <span>{t(lang, 'authorsLabel')}:</span>
+              <a href={`/${lang}/yazarlar/${featured.author_slug}`}>{featured.author_name}</a>
+              {featured.author_email && (
+                <a href={`mailto:${featured.author_email}`} title={t(lang, 'emailAuthor')} aria-label={t(lang, 'emailAuthor')}>✉</a>
+              )}
+            </div>
+          )}
+          <p class="lead-excerpt">{featured.subtitle}</p>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <a class="btn-primary" href={`/${lang}/makaleler/${featured.slug}`}>{t(lang, 'readArticle')}</a>
+            <a class="btn-outline" href={`/${lang}/makaleler/${featured.slug}#pdf`}>{t(lang, 'downloadPdf')}</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- Interactive Ottoman Bow Anatomy (Real Photo + Click-to-Zoom Hotspots) -->
+  <BowAnatomyInteractive lang={lang} />
+
+  <!-- Latest Articles (Distinct Tone Band) -->
+  {latest.length > 0 && (
+    <section class="latest-band">
+      <div class="wide-container">
+        <div class="section-head">
+          <h2>{t(lang, 'latestTitle')}</h2>
+          <p>{t(lang, 'latestSub')}</p>
+        </div>
+
+        <div class="latest-grid">
+          {latest.map((art) => (
+            <article class="latest-card">
+              {art.cover_image && (
+                <div class="latest-thumb">
+                  <a href={`/${lang}/makaleler/${art.slug}`}>
+                    <img src={art.cover_image} alt={art.title} loading="lazy" />
+                  </a>
+                </div>
+              )}
+              <div class="latest-body">
+                <span class="latest-cat">{art.category}</span>
+                <h3><a href={`/${lang}/makaleler/${art.slug}`}>{art.title}</a></h3>
+                <p>{art.subtitle}</p>
+                <div class="latest-foot">
+                  <span>
+                    {art.author_name && art.author_slug ? (
+                      <a href={`/${lang}/yazarlar/${art.author_slug}`} style="color:var(--ink); font-weight:600; text-decoration:none;">{art.author_name}</a>
+                    ) : null}
+                    {' · '}{art.reading_time_min} {t(lang, 'minRead')}
+                  </span>
+                  <a href={`/${lang}/makaleler/${art.slug}`} style="font-weight:700; text-decoration:none;">{t(lang, 'readArticle')}</a>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+
+  <!-- Subtle Three.js Hero Animation -->
+  <script>
+    import * as THREE from 'three';
+
+    const canvas = document.getElementById('threeCanvas') as HTMLCanvasElement | null;
+    if (canvas && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const hero = canvas.parentElement!;
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, 2, 0.1, 100);
+      camera.position.z = 16;
+
+      const curves: THREE.QuadraticBezierCurve3[] = [];
+      for (let i = 0; i < 3; i++) {
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(-18, -3 + i * 1.4, -2 - i),
+          new THREE.Vector3(0, 4.5 + i * 1.1, -1),
+          new THREE.Vector3(18, -2 + i * 0.9, -2 - i)
+        );
+        const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(72));
+        const mat = new THREE.LineBasicMaterial({
+          color: i === 1 ? 0xc29d5e : 0x5d9e85,
+          transparent: true,
+          opacity: i === 1 ? 0.28 : 0.18,
+        });
+        scene.add(new THREE.Line(geo, mat));
+        curves.push(curve);
+      }
+
+      const spark = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xe5c17b, transparent: true, opacity: 0.78 })
+      );
+      scene.add(spark);
+
+      const count = 42;
+      const positions = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 32;
+        positions[i * 3 + 1] = (Math.random() - 0.5) * 12;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 6;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const points = new THREE.Points(
+        pGeo,
+        new THREE.PointsMaterial({ color: 0xd8c398, size: 0.09, transparent: true, opacity: 0.45 })
+      );
+      scene.add(points);
+
+      const resize = () => {
+        const w = hero.clientWidth || window.innerWidth;
+        const h = hero.clientHeight || 360;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      };
+      resize();
+      window.addEventListener('resize', resize);
+
+      let tVal = 0;
+      const tick = () => {
+        requestAnimationFrame(tick);
+        tVal += 0.002;
+        spark.position.copy(curves[1].getPointAt(tVal % 1));
+        points.rotation.y = Math.sin(tVal * 1.2) * 0.05;
+        renderer.render(scene, camera);
+      };
+      tick();
+    }
+  </script>
+</BaseLayout>

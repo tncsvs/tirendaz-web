@@ -1,0 +1,253 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getDb, normalizeTurkishForFts } from '../../db/database';
+import { isValidLang, t, type Lang } from '../../i18n/translations';
+
+const langParam = Astro.params.lang;
+if (!isValidLang(langParam)) {
+  return Astro.redirect('/tr/arama', 302);
+}
+const lang: Lang = langParam;
+
+const rawQuery = (Astro.url.searchParams.get('q') || '').trim().slice(0, 120);
+const yearParam = (Astro.url.searchParams.get('year') || '').trim();
+const selectedYear = /^\d{4}$/.test(yearParam) ? yearParam : '';
+
+const db = getDb();
+
+// Fetch distinct publication years for this language
+const yearRows = db.prepare(`
+  SELECT substr(published_at, 1, 4) AS yr, COUNT(*) AS cnt
+  FROM articles
+  WHERE lang = ? AND status = 'published' AND published_at IS NOT NULL AND length(published_at) >= 4
+  GROUP BY yr
+  ORDER BY yr DESC
+`).all(lang) as Array<{ yr: string; cnt: number }>;
+
+let results: Array<any> = [];
+
+if (rawQuery) {
+  const clean = normalizeTurkishForFts(rawQuery);
+  if (clean) {
+    const ftsExpr = clean
+      .split(' ')
+      .filter(Boolean)
+      .map((w) => `"${w}"*`)
+      .join(' ');
+
+    try {
+      results = selectedYear
+        ? db.prepare(`
+            SELECT
+              a.slug, a.title, a.subtitle, a.category, a.cover_image,
+              a.published_at, a.reading_time_min,
+              au.name AS author_name, au.slug AS author_slug
+            FROM articles_fts f
+            JOIN articles a ON a.id = f.rowid
+            LEFT JOIN authors au ON au.id = a.author_id
+            WHERE articles_fts MATCH ? AND a.lang = ? AND a.status = 'published' AND substr(a.published_at, 1, 4) = ?
+            ORDER BY bm25(articles_fts, 10.0, 5.0, 4.0, 1.0, 3.0, 2.0)
+            LIMIT 60
+          `).all(ftsExpr, lang, selectedYear) as Array<any>
+        : db.prepare(`
+            SELECT
+              a.slug, a.title, a.subtitle, a.category, a.cover_image,
+              a.published_at, a.reading_time_min,
+              au.name AS author_name, au.slug AS author_slug
+            FROM articles_fts f
+            JOIN articles a ON a.id = f.rowid
+            LEFT JOIN authors au ON au.id = a.author_id
+            WHERE articles_fts MATCH ? AND a.lang = ? AND a.status = 'published'
+            ORDER BY bm25(articles_fts, 10.0, 5.0, 4.0, 1.0, 3.0, 2.0)
+            LIMIT 60
+          `).all(ftsExpr, lang) as Array<any>;
+    } catch {
+      results = [];
+    }
+
+    try {
+      db.prepare(`INSERT INTO search_logs (lang, query, results_count) VALUES (?, ?, ?)`)
+        .run(lang, rawQuery, results.length);
+    } catch {}
+  }
+} else {
+  results = selectedYear
+    ? db.prepare(`
+        SELECT
+          a.slug, a.title, a.subtitle, a.category, a.cover_image,
+          a.published_at, a.reading_time_min,
+          au.name AS author_name, au.slug AS author_slug
+        FROM articles a
+        LEFT JOIN authors au ON au.id = a.author_id
+        WHERE a.lang = ? AND a.status = 'published' AND substr(a.published_at, 1, 4) = ?
+        ORDER BY a.published_at DESC, a.id DESC
+        LIMIT 500
+      `).all(lang, selectedYear) as Array<any>
+    : db.prepare(`
+        SELECT
+          a.slug, a.title, a.subtitle, a.category, a.cover_image,
+          a.published_at, a.reading_time_min,
+          au.name AS author_name, au.slug AS author_slug
+        FROM articles a
+        LEFT JOIN authors au ON au.id = a.author_id
+        WHERE a.lang = ? AND a.status = 'published'
+        ORDER BY a.published_at DESC, a.id DESC
+        LIMIT 500
+      `).all(lang) as Array<any>;
+}
+
+// Group results by year for clean chronological browsing when not searching
+const groupedByYear = new Map<string, Array<any>>();
+for (const art of results) {
+  const yr = (art.published_at || '').slice(0, 4) || 'Diğer';
+  if (!groupedByYear.has(yr)) groupedByYear.set(yr, []);
+  groupedByYear.get(yr)!.push(art);
+}
+---
+
+<BaseLayout
+  lang={lang}
+  title={`${rawQuery ? t(lang, 'searchResultsTitle') : t(lang, 'navArticles')} — Tirendâz`}
+  canonicalPath={`/${lang}/arama`}
+  alternateLinks={{ tr: '/tr/arama', en: '/en/arama', hu: '/hu/arama', pl: '/pl/arama' }}
+  activeNav="articles"
+>
+  <style>
+    .year-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-ui);
+    }
+    .year-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-right: 4px;
+    }
+    .year-pill {
+      padding: 6px 13px;
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .year-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .year-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+    .year-count {
+      font-weight: 400;
+      opacity: 0.78;
+      margin-left: 4px;
+      font-size: 12px;
+    }
+    .year-group-heading {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      color: var(--accent);
+      margin: 34px 0 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .year-group-heading span {
+      font-family: var(--font-ui);
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+  </style>
+
+  <main class="wide-container">
+    <h1 style="font-family:var(--font-serif); font-size:34px; margin:0 0 18px;">
+      {rawQuery
+        ? `${t(lang, 'searchResultsTitle')}: “${rawQuery}”`
+        : selectedYear
+          ? `${t(lang, 'navArticles')} — ${selectedYear}`
+          : t(lang, 'navArticles')}
+    </h1>
+
+    <form action={`/${lang}/arama`} method="get" style="max-width:740px; margin-bottom:22px; display:flex; gap:10px;">
+      {selectedYear && <input type="hidden" name="year" value={selectedYear} />}
+      <input
+        type="search"
+        name="q"
+        value={rawQuery}
+        placeholder={t(lang, 'searchPlaceholder')}
+        style="flex:1; padding:12px 16px; border:1.5px solid var(--border); border-radius:8px; font-size:15px; font-family:var(--font-ui); background:var(--bg); color:var(--ink);"
+      />
+      <button type="submit" class="btn-primary">{t(lang, 'searchButton')}</button>
+    </form>
+
+    <!-- Year Selector Bar -->
+    <div class="year-bar" aria-label={t(lang, 'filterByYear')}>
+      <span class="year-label">{t(lang, 'filterByYear')}:</span>
+      <a
+        href={`/${lang}/arama${rawQuery ? `?q=${encodeURIComponent(rawQuery)}` : ''}`}
+        class={`year-pill ${!selectedYear ? 'active' : ''}`}
+      >
+        {t(lang, 'allYears')}
+      </a>
+      {yearRows.map((yr) => (
+        <a
+          href={`/${lang}/arama?year=${yr.yr}${rawQuery ? `&q=${encodeURIComponent(rawQuery)}` : ''}`}
+          class={`year-pill ${selectedYear === yr.yr ? 'active' : ''}`}
+        >
+          {yr.yr}<span class="year-count">({yr.cnt})</span>
+        </a>
+      ))}
+    </div>
+
+    {results.length === 0 ? (
+      <p style="font-family:var(--font-ui); color:var(--ink-muted); font-size:15px;">{t(lang, 'noResults')}</p>
+    ) : (
+      Array.from(groupedByYear.entries()).map(([yr, items]) => (
+        <section>
+          <h2 class="year-group-heading">
+            {yr}
+            <span>{items.length} {t(lang, 'navArticles').toLowerCase()}</span>
+          </h2>
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:24px;">
+            {items.map((art) => (
+              <article style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; display:flex; flex-direction:column;">
+                {art.cover_image && (
+                  <a href={`/${lang}/makaleler/${art.slug}`}>
+                    <img src={art.cover_image} alt={art.title} style="width:100%; aspect-ratio:16/9; object-fit:cover; display:block;" loading="lazy" />
+                  </a>
+                )}
+                <div style="padding:18px; display:flex; flex-direction:column; gap:8px; flex:1;">
+                  <span style="font-family:var(--font-ui); font-size:12px; color:var(--accent-2); font-weight:600;">{art.category}</span>
+                  <h3 style="font-family:var(--font-serif); font-size:21px; margin:0; line-height:1.28;">
+                    <a href={`/${lang}/makaleler/${art.slug}`} style="color:var(--ink); text-decoration:none;">{art.title}</a>
+                  </h3>
+                  <p style="font-size:14.5px; color:var(--ink-muted); margin:0; line-height:1.55;">{art.subtitle}</p>
+                  <div style="margin-top:auto; padding-top:10px; font-family:var(--font-ui); font-size:12.5px; color:var(--ink-muted); display:flex; justify-content:space-between;">
+                    <span>
+                      {art.author_name && art.author_slug ? (
+                        <a href={`/${lang}/yazarlar/${art.author_slug}`} style="color:var(--ink); font-weight:600; text-decoration:none;">{art.author_name}</a>
+                      ) : null}
+                    </span>
+                    <span>{art.published_at} · {art.reading_time_min} {t(lang, 'minRead')}</span>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))
+    )}
+  </main>
+</BaseLayout>

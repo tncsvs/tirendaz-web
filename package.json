@@ -1,0 +1,32 @@
+{
+  "name": "tirendaz-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "node ./dist/server/entry.mjs",
+    "seed": "node ./src/db/seed.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "^9.5.1",
+    "astro": "^5.16.0",
+    "easymde": "^2.21.0",
+    "mammoth": "^1.13.1",
+    "marked": "^15.0.0",
+    "nodemailer": "^6.10.0",
+    "pdfjs-dist": "^6.5.438",
+    "pdfmake": "^0.2.18",
+    "quill": "^2.0.3",
+    "sanitize-html": "^2.14.0",
+    "three": "^0.172.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.17",
+    "@types/sanitize-html": "^2.13.0",
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,9 @@
+---
+const accept = (Astro.request.headers.get('accept-language') || '').toLowerCase();
+let target = 'tr';
+if (accept.startsWith('hu')) target = 'hu';
+else if (accept.startsWith('pl')) target = 'pl';
+else if (accept.startsWith('en')) target = 'en';
+
+return Astro.redirect(`/${target}/`, 302);
+---

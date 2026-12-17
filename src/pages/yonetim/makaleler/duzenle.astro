@@ -1,0 +1,731 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { getAuthenticatedAdmin, logAudit } from '../../../lib/auth';
+import { getDb } from '../../../db/database';
+import { slugifyForLang } from '../../../lib/translator';
+import { SUPPORTED_LANGS } from '../../../i18n/translations';
+import { marked } from 'marked';
+import crypto from 'node:crypto';
+
+const admin = getAuthenticatedAdmin(Astro.cookies);
+if (!admin) return Astro.redirect('/yonetim/login', 302);
+
+const db = getDb();
+const idParam = Number(Astro.url.searchParams.get('id') || 0);
+let savedMsg = '';
+let errorMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const editId = Number(form.get('id') || 0);
+  const lang = String(form.get('lang') || 'tr');
+  const title = String(form.get('title') || '').trim();
+  const rawSlug = String(form.get('slug') || '').trim();
+  const slug = rawSlug || slugifyForLang(title);
+  const groupId = String(form.get('group_id') || '').trim() || `grp-${crypto.randomBytes(4).toString('hex')}`;
+  const legacyIdRaw = String(form.get('legacy_id') || '').trim();
+  const legacyId = legacyIdRaw && /^\d+$/.test(legacyIdRaw) ? Number(legacyIdRaw) : null;
+  const subtitle = String(form.get('subtitle') || '').trim();
+  const tldr = String(form.get('tldr') || '').trim();
+  const contentMd = String(form.get('content_md') || '').trim();
+  const marginItemsJson = String(form.get('margin_items_json') || '[]').trim() || '[]';
+  const coverImage = String(form.get('cover_image') || '').trim();
+  const coverCaption = String(form.get('cover_caption') || '').trim();
+  const category = String(form.get('category') || 'Genel').trim();
+  const tagsRaw = String(form.get('tags') || '').trim();
+  const tagsJson = JSON.stringify(tagsRaw.split(',').map((s) => s.trim()).filter(Boolean));
+  const authorId = Number(form.get('author_id') || 0) || null;
+  const focusKeyword = String(form.get('focus_keyword') || '').trim();
+  const metaTitle = String(form.get('meta_title') || '').trim();
+  const metaDescription = String(form.get('meta_description') || '').trim();
+  const status = String(form.get('status') || 'draft');
+  const publishedAt = String(form.get('published_at') || new Date().toISOString().slice(0, 10));
+
+  const words = contentMd.split(/\s+/).filter(Boolean).length;
+  const readingTimeMin = Math.max(1, Math.round(words / 195));
+
+  if (!title || !contentMd) {
+    errorMsg = 'Başlık ve makale içeriği zorunludur.';
+  } else {
+    try {
+      JSON.parse(marginItemsJson);
+      if (editId > 0) {
+        db.prepare(`
+          UPDATE articles SET
+            group_id = ?, lang = ?, slug = ?, legacy_id = ?, title = ?, subtitle = ?,
+            tldr = ?, content_md = ?, margin_items_json = ?, cover_image = ?, cover_caption = ?,
+            category = ?, tags_json = ?, author_id = ?, focus_keyword = ?, meta_title = ?,
+            meta_description = ?, status = ?, published_at = ?, reading_time_min = ?,
+            updated_at = datetime('now')
+          WHERE id = ?
+        `).run(
+          groupId, lang, slug, legacyId, title, subtitle, tldr, contentMd, marginItemsJson,
+          coverImage, coverCaption, category, tagsJson, authorId, focusKeyword,
+          metaTitle, metaDescription, status, publishedAt, readingTimeMin, editId
+        );
+        logAudit(admin.id, 'update_article', 'article', String(editId), `${lang}: ${title}`);
+        savedMsg = 'Değişiklikler kaydedildi.';
+      } else {
+        const info = db.prepare(`
+          INSERT INTO articles (
+            group_id, lang, slug, legacy_id, title, subtitle, tldr, content_md,
+            margin_items_json, cover_image, cover_caption, category, tags_json,
+            author_id, focus_keyword, meta_title, meta_description, status,
+            published_at, reading_time_min
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          groupId, lang, slug, legacyId, title, subtitle, tldr, contentMd, marginItemsJson,
+          coverImage, coverCaption, category, tagsJson, authorId, focusKeyword,
+          metaTitle, metaDescription, status, publishedAt, readingTimeMin
+        );
+        const newId = Number(info.lastInsertRowid);
+        logAudit(admin.id, 'create_article', 'article', String(newId), `${lang}: ${title}`);
+        return Astro.redirect(`/yonetim/makaleler/duzenle?id=${newId}&saved=1`, 302);
+      }
+    } catch (e: any) {
+      errorMsg = 'Kayıt hatası: ' + (e?.message || 'Bilinmeyen hata');
+    }
+  }
+}
+
+if (Astro.url.searchParams.get('saved') === '1') {
+  savedMsg = 'Yeni makale oluşturuldu.';
+}
+
+const article = idParam > 0
+  ? (db.prepare(`SELECT * FROM articles WHERE id = ? LIMIT 1`).get(idParam) as any)
+  : null;
+
+const authors = db.prepare(`SELECT id, name FROM authors ORDER BY name ASC`).all() as Array<{ id: number; name: string }>;
+const seoEnabled = (db.prepare(`SELECT value FROM site_settings WHERE key = 'seo_assistant_enabled'`).get() as any)?.value !== 'false';
+
+let tagsStr = '';
+try {
+  tagsStr = JSON.parse(article?.tags_json || '[]').join(', ');
+} catch {}
+
+// Convert existing Markdown/HTML content to clean HTML for the WYSIWYG Quill editor
+const initialEditorHtml = article?.content_md
+  ? (article.content_md.trim().startsWith('<')
+      ? article.content_md
+      : (marked.parse(article.content_md, { async: false }) as string))
+  : '';
+---
+
+<AdminLayout title={article ? `Düzenle: ${article.title}` : 'Yeni Makale'} active="articles" username={admin.username}>
+  <style>
+    .ed-tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--adm-border);
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+    }
+    .ed-tab {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--adm-muted);
+      padding: 7px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .ed-tab.active {
+      background: var(--adm-muted-bg);
+      color: var(--adm-accent);
+      border-color: var(--adm-border);
+    }
+    .ed-pane { display: none; }
+    .ed-pane.active { display: block; }
+
+    .margin-row {
+      background: #FAF9F6;
+      border: 1px solid var(--adm-border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: grid;
+      grid-template-columns: 110px 110px 1fr auto;
+      gap: 8px;
+      align-items: start;
+    }
+    .ed-grid {
+      display: grid;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .ed-grid { grid-template-columns: 1fr !important; }
+      .margin-row { grid-template-columns: 1fr; }
+    }
+  </style>
+
+  <div class="topbar">
+    <div>
+      <h1>{article ? 'Makale Düzenle' : 'Yeni Makale'}</h1>
+      <p class="topbar-sub">İçeriği yazın, görselleri ekleyin ve isterseniz diğer dillere otomatik çevirin</p>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <label class="btn" style="font-weight:500;">
+        <input id="seoToggle" type="checkbox" checked={seoEnabled} style="margin:0;" />
+        <span>SEO Asistanı: <strong id="seoToggleLabel">{seoEnabled ? 'Açık' : 'Kapalı'}</strong></span>
+      </label>
+      {article && (
+        <a href={`/${article.lang}/makaleler/${article.slug}`} target="_blank" class="btn">Önizle ↗</a>
+      )}
+      <button type="submit" form="articleForm" class="btn btn-primary">Kaydet</button>
+    </div>
+  </div>
+
+  {savedMsg && <div style="background:#E3F3EA; border:1px solid #B7DEC8; color:#165B3F; padding:12px 15px; border-radius:8px; margin-bottom:16px; font-size:13.5px;">{savedMsg}</div>}
+  {errorMsg && <div style="background:#FDF2F2; border:1px solid #F3C6C6; color:#9F2A2A; padding:12px 15px; border-radius:8px; margin-bottom:16px; font-size:13.5px;">{errorMsg}</div>}
+
+  <div id="editorLayout" class="ed-grid" style={`grid-template-columns:${seoEnabled ? '1fr 345px' : '1fr'};`}>
+    <form method="post" class="card" id="articleForm">
+      <input type="hidden" name="id" id="f_id" value={article?.id || 0} />
+      <input type="hidden" name="margin_items_json" id="f_margins_hidden" value={article?.margin_items_json || '[]'} />
+
+      <!-- Clean 3-Tab Editor Navigation -->
+      <div class="ed-tabs" role="tablist">
+        <button type="button" class="ed-tab active" data-pane="pane-content">1. Yazı &amp; İçerik</button>
+        <button type="button" class="ed-tab" data-pane="pane-media">2. Kapak &amp; Kenar Görselleri</button>
+        <button type="button" class="ed-tab" data-pane="pane-seo">3. SEO, Çeviri &amp; 301</button>
+      </div>
+
+      <!-- TAB 1: CONTENT -->
+      <div id="pane-content" class="ed-pane active">
+        <!-- Word (.docx) / PDF (.pdf) Ordered Document Importer -->
+        <div style="background:#F3F7F5; border:1px dashed #9AB9AA; border-radius:8px; padding:12px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <strong style="font-size:13.5px; color:#1E4D3B;">Word (.docx) veya PDF (.pdf) Dosyasından Aktar</strong>
+            <div id="docImportStatus" style="font-size:12px; color:#4A5D54; margin-top:2px;">
+              Belgedeki yazılar ve gömülü fotoğraflar orijinal sırası korunarak editöre aktarılır.
+            </div>
+          </div>
+          <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+            <span>Dosya Seç (.docx / .pdf)</span>
+            <input type="file" id="docImportInput" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" />
+          </label>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:12px;">
+          <div>
+            <label class="fl" style="margin-top:0;">Dil</label>
+            <select name="lang" id="f_lang">
+              {SUPPORTED_LANGS.map((l) => (
+                <option value={l} selected={(article?.lang || 'tr') === l}>{l.toUpperCase()}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label class="fl" style="margin-top:0;">Durum</label>
+            <select name="status">
+              <option value="published" selected={article?.status === 'published'}>Yayında</option>
+              <option value="draft" selected={!article || article?.status === 'draft'}>Taslak</option>
+              <option value="archived" selected={article?.status === 'archived'}>Arşiv</option>
+            </select>
+          </div>
+          <div>
+            <label class="fl" style="margin-top:0;">Yazar</label>
+            <select name="author_id">
+              <option value="">Seçiniz</option>
+              {authors.map((a) => (
+                <option value={a.id} selected={article?.author_id === a.id}>{a.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label class="fl" style="margin-top:0;">Yazım / Yayın Tarihi</label>
+            <input type="text" name="published_at" value={article?.published_at || new Date().toISOString().slice(0, 10)} placeholder="YYYY-MM-DD" />
+          </div>
+        </div>
+
+        <label class="fl">Makale Başlığı</label>
+        <input type="text" name="title" id="f_title" value={article?.title || ''} required style="font-family:var(--font-serif); font-size:19px; font-weight:600;" />
+
+        <label class="fl">Kısa Spot / Alt Başlık</label>
+        <input type="text" name="subtitle" id="f_subtitle" value={article?.subtitle || ''} />
+
+        <label class="fl">Kısa Özet (TL;DR — Makale başında ve GEO için görünür)</label>
+        <textarea name="tldr" id="f_tldr" rows="2">{article?.tldr || ''}</textarea>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div>
+            <label class="fl">Kategori / Bölüm</label>
+            <input type="text" name="category" list="catOptions" value={article?.category || 'Makaleler'} />
+            <datalist id="catOptions">
+              <option value="Makaleler"></option>
+              <option value="Videolar"></option>
+              <option value="Haberler"></option>
+              <option value="Fotoğraf Albümleri"></option>
+              <option value="Kitaplar"></option>
+              <option value="Türk Geleneksel Okçuluğu"></option>
+              <option value="Articles"></option>
+              <option value="Videos"></option>
+              <option value="News"></option>
+              <option value="Galleries"></option>
+              <option value="Books"></option>
+            </datalist>
+          </div>
+          <div>
+            <label class="fl">Etiketler (virgülle ayırın)</label>
+            <input type="text" name="tags" value={tagsStr} placeholder="zihgîr, menzil, okçuluk" />
+          </div>
+        </div>
+
+        <label class="fl">Makale / Video İçeriği (Görsel Editör — YouTube linki yapıştırırsanız sitede otomatik oynatıcı açılır)</label>
+        <div id="quillEditor" style="min-height:360px; background:#fff;" set:html={initialEditorHtml} />
+        <textarea name="content_md" id="f_content" style="display:none;">{article?.content_md || ''}</textarea>
+      </div>
+
+      <!-- TAB 2: COVER & VISUAL EXARC MARGIN BUILDER -->
+      <div id="pane-media" class="ed-pane">
+        <div style="display:grid; grid-template-columns:1fr 220px; gap:18px; align-items:start;">
+          <div>
+            <label class="fl" style="margin-top:0;">Kapak Görseli URL</label>
+            <input type="text" name="cover_image" id="f_cover" value={article?.cover_image || ''} placeholder="https://... veya dosya yükleyin" />
+            <input type="file" id="coverUpload" accept="image/jpeg,image/png,image/webp" style="margin-top:8px; font-size:12.5px;" />
+
+            <label class="fl">Kapak Görseli Alt Yazısı</label>
+            <input type="text" name="cover_caption" value={article?.cover_caption || ''} />
+          </div>
+          <div style="border:1px solid var(--adm-border); border-radius:8px; overflow:hidden; background:#FAF9F6; aspect-ratio:16/10; display:flex; align-items:center; justify-content:center;">
+            <img id="coverPreview" src={article?.cover_image || ''} alt="Kapak önizleme" style={`width:100%; height:100%; object-fit:cover; display:${article?.cover_image ? 'block' : 'none'};`} />
+            <span id="coverEmpty" style={`font-size:12px; color:var(--adm-muted); display:${article?.cover_image ? 'none' : 'block'};`}>Önizleme</span>
+          </div>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--adm-border); margin:24px 0 18px;" />
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+          <div>
+            <strong style="font-size:14.5px;">Sol / Sağ Kenar Fotoğraf &amp; Alıntıları (EXARC Düzeni)</strong>
+            <div style="font-size:12px; color:var(--adm-muted);">Okuyucu aşağı kaydırdıkça makalenin yanlarında beliren tırnak içi alıntılar ve fotoğraflar</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-sm" id="addQuoteRow">+ Alıntı Ekle</button>
+            <button type="button" class="btn btn-sm" id="addPhotoRow">+ Fotoğraf Ekle</button>
+          </div>
+        </div>
+        <div id="marginBuilder"></div>
+      </div>
+
+      <!-- TAB 3: SEO, TRANSLATION & 301 -->
+      <div id="pane-seo" class="ed-pane">
+        {article && (
+          <div style="background:#F3F7F5; border:1px solid #D3E4DC; border-radius:8px; padding:14px 16px; margin-bottom:18px;">
+            <div style="font-size:13.5px; font-weight:600; color:#1E4D3B; margin-bottom:6px;">Tek Tıkla Otomatik Çeviri (Terminoloji Korumalı · Ücretsiz · LLM Yok)</div>
+            <div style="font-size:12.5px; color:#485952; margin-bottom:10px;">Okçuluk terimleri korunarak seçtiğiniz dilde bağlı bir taslak oluşturur.</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              {SUPPORTED_LANGS.filter((l) => l !== article.lang).map((target) => (
+                <button type="button" class="btn btn-sm translate-now-btn" data-target={target}>
+                  {target.toUpperCase()} Diline Çevir
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <label class="fl" style="margin-top:0;">Odak Anahtar Kelime</label>
+        <input type="text" name="focus_keyword" id="f_kw" value={article?.focus_keyword || ''} placeholder="ör. zihgîr kullanımı" />
+
+        <label class="fl">Meta Başlık (Google arama başlığı — ideal 35–60 karakter)</label>
+        <input type="text" name="meta_title" id="f_mtitle" value={article?.meta_title || ''} />
+
+        <label class="fl">Meta Açıklama (Google özeti — ideal 110–155 karakter)</label>
+        <textarea name="meta_description" id="f_mdesc" rows="2">{article?.meta_description || ''}</textarea>
+
+        <div style="display:grid; grid-template-columns:1.2fr 0.9fr 0.7fr; gap:12px;">
+          <div>
+            <label class="fl">URL Slug (boş bırakılırsa otomatik)</label>
+            <input type="text" name="slug" id="f_slug" value={article?.slug || ''} />
+          </div>
+          <div>
+            <label class="fl">Çeviri Grup ID</label>
+            <input type="text" name="group_id" value={article?.group_id || ''} placeholder="otomatik" />
+          </div>
+          <div>
+            <label class="fl">Eski WP page_id (301)</label>
+            <input type="number" name="legacy_id" value={article?.legacy_id || ''} placeholder="örn. 681" />
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:22px; padding-top:16px; border-top:1px solid var(--adm-border); display:flex; gap:10px;">
+        <button type="submit" class="btn btn-primary">Değişiklikleri Kaydet</button>
+        <a href="/yonetim/makaleler" class="btn">Makalelere Dön</a>
+      </div>
+    </form>
+
+    <!-- Live Rule-Based SEO Assistant -->
+    <aside id="seoPanel" class="card" style={`position:sticky; top:78px; display:${seoEnabled ? 'block' : 'none'};`}>
+      <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:12px; border-bottom:1px solid var(--adm-border); margin-bottom:12px;">
+        <div>
+          <strong style="font-size:14.5px;">Canlı SEO Asistanı</strong>
+          <div style="font-size:11.5px; color:var(--adm-muted);">Kural tabanlı · Sıfır LLM</div>
+        </div>
+        <span id="seoScore" class="badge badge-green" style="font-size:14px; padding:5px 12px;">— / 100</span>
+      </div>
+      <div id="seoStats" style="font-size:12px; color:var(--adm-muted); margin-bottom:12px;">Analiz bekleniyor...</div>
+      <div id="seoIssues" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div id="seoInternalLinks" style="margin-top:14px;"></div>
+    </aside>
+  </div>
+
+  <script is:inline>
+    (function () {
+      // 1. Clean 3-tab switching
+      document.querySelectorAll('.ed-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var target = tab.getAttribute('data-pane');
+          document.querySelectorAll('.ed-tab').forEach(function (t) { t.classList.toggle('active', t === tab); });
+          document.querySelectorAll('.ed-pane').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+        });
+      });
+
+      // 2. Visual EXARC Margin Builder (no raw JSON editing!)
+      var hiddenMargins = document.getElementById('f_margins_hidden');
+      var builder = document.getElementById('marginBuilder');
+      var marginItems = [];
+      try { marginItems = JSON.parse(hiddenMargins.value || '[]'); } catch (e) { marginItems = []; }
+
+      function syncMargins() {
+        hiddenMargins.value = JSON.stringify(marginItems);
+      }
+
+      function renderMargins() {
+        builder.innerHTML = '';
+        if (marginItems.length === 0) {
+          builder.innerHTML = '<p style="font-size:13px; color:#6B7280; margin:0;">Henüz kenar alıntısı veya fotoğrafı eklenmedi.</p>';
+          return;
+        }
+        marginItems.forEach(function (item, idx) {
+          var row = document.createElement('div');
+          row.className = 'margin-row';
+
+          var sideSel = document.createElement('select');
+          sideSel.innerHTML = '<option value="left">Sol Kenar</option><option value="right">Sağ Kenar</option>';
+          sideSel.value = item.side || 'right';
+          sideSel.addEventListener('change', function () { item.side = sideSel.value; syncMargins(); });
+
+          var typeBadge = document.createElement('span');
+          typeBadge.className = 'badge badge-gray';
+          typeBadge.style.marginTop = '8px';
+          typeBadge.textContent = item.type === 'quote' ? 'Alıntı' : 'Fotoğraf';
+
+          var fields = document.createElement('div');
+          fields.style.display = 'flex';
+          fields.style.flexDirection = 'column';
+          fields.style.gap = '6px';
+
+          if (item.type === 'quote') {
+            var qIn = document.createElement('textarea');
+            qIn.rows = 2;
+            qIn.placeholder = 'Tırnak içi vurgu alıntısı...';
+            qIn.value = item.text || '';
+            qIn.addEventListener('input', function () { item.text = qIn.value; syncMargins(); });
+            var sIn = document.createElement('input');
+            sIn.type = 'text';
+            sIn.placeholder = 'Kaynak (ör. 16. yy Risale)';
+            sIn.value = item.source || '';
+            sIn.addEventListener('input', function () { item.source = sIn.value; syncMargins(); });
+            fields.append(qIn, sIn);
+          } else {
+            var uIn = document.createElement('input');
+            uIn.type = 'text';
+            uIn.placeholder = 'Fotoğraf URL';
+            uIn.value = item.imageUrl || '';
+            uIn.addEventListener('input', function () { item.imageUrl = uIn.value; syncMargins(); });
+            var cIn = document.createElement('input');
+            cIn.type = 'text';
+            cIn.placeholder = 'Fotoğraf açıklaması';
+            cIn.value = item.caption || '';
+            cIn.addEventListener('input', function () { item.caption = cIn.value; syncMargins(); });
+            fields.append(uIn, cIn);
+          }
+
+          var delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-sm btn-danger';
+          delBtn.textContent = 'Kaldır';
+          delBtn.addEventListener('click', function () {
+            marginItems.splice(idx, 1);
+            syncMargins();
+            renderMargins();
+          });
+
+          row.append(sideSel, typeBadge, fields, delBtn);
+          builder.appendChild(row);
+        });
+      }
+      renderMargins();
+
+      document.getElementById('addQuoteRow').addEventListener('click', function () {
+        marginItems.push({ side: 'right', type: 'quote', text: '', source: '' });
+        syncMargins(); renderMargins();
+      });
+      document.getElementById('addPhotoRow').addEventListener('click', function () {
+        marginItems.push({ side: 'left', type: 'photo', imageUrl: '', caption: '' });
+        syncMargins(); renderMargins();
+      });
+
+      // 3. Cover upload & preview
+      var coverIn = document.getElementById('f_cover');
+      var coverPrev = document.getElementById('coverPreview');
+      var coverEmpty = document.getElementById('coverEmpty');
+      function updatePreview(url) {
+        if (url) {
+          coverPrev.src = url;
+          coverPrev.style.display = 'block';
+          coverEmpty.style.display = 'none';
+        } else {
+          coverPrev.style.display = 'none';
+          coverEmpty.style.display = 'block';
+        }
+      }
+      coverIn.addEventListener('input', function () { updatePreview(coverIn.value); });
+      document.getElementById('coverUpload').addEventListener('change', function (e) {
+        var f = e.target.files && e.target.files[0];
+        if (!f) return;
+        var fd = new FormData();
+        fd.append('file', f);
+        fetch('/api/admin/upload', { method: 'POST', body: fd })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d.ok && d.url) { coverIn.value = d.url; updatePreview(d.url); }
+            else alert(d.error || 'Yükleme başarısız');
+          });
+      });
+
+      // 4. Live Rule-Based SEO Assistant + 1-Click Toggle
+      var toggle = document.getElementById('seoToggle');
+      var toggleLabel = document.getElementById('seoToggleLabel');
+      var layout = document.getElementById('editorLayout');
+      var panel = document.getElementById('seoPanel');
+
+      function runSeo() {
+        if (!toggle || !toggle.checked) return;
+        fetch('/api/admin/seo-analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            articleId: Number(document.getElementById('f_id').value || 0) || undefined,
+            lang: document.getElementById('f_lang').value,
+            title: document.getElementById('f_title').value,
+            slug: document.getElementById('f_slug').value,
+            subtitle: document.getElementById('f_subtitle').value,
+            tldr: document.getElementById('f_tldr').value,
+            contentMd: document.getElementById('f_content').value,
+            focusKeyword: document.getElementById('f_kw').value,
+            metaTitle: document.getElementById('f_mtitle').value,
+            metaDescription: document.getElementById('f_mdesc').value
+          })
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.enabled) return;
+            var scoreEl = document.getElementById('seoScore');
+            scoreEl.textContent = data.score + ' / 100';
+            scoreEl.className = 'badge ' + (data.score >= 80 ? 'badge-green' : 'badge-amber');
+            document.getElementById('seoStats').textContent = data.wordCount + ' kelime · ~' + data.readingTimeMin + ' dk okuma';
+
+            var box = document.getElementById('seoIssues');
+            box.innerHTML = '';
+            (data.issues || []).forEach(function (iss) {
+              var div = document.createElement('div');
+              var bg = iss.level === 'ok' ? '#ECF7F1' : (iss.level === 'info' ? '#EEF4FB' : '#FDF6E7');
+              var brd = iss.level === 'ok' ? '#1E4D3B' : (iss.level === 'info' ? '#2563EB' : '#C68B2C');
+              div.style.cssText = 'padding:9px 11px; border-radius:6px; font-size:12.5px; line-height:1.45; background:' + bg + '; border-left:3px solid ' + brd + ';';
+              div.innerHTML = '<strong>' + iss.category + ':</strong> ' + iss.message;
+              if (iss.replaceFrom && iss.replaceTo) {
+                var applyBtn = document.createElement('button');
+                applyBtn.type = 'button';
+                applyBtn.className = 'btn btn-sm';
+                applyBtn.style.marginTop = '6px';
+                applyBtn.textContent = '"' + iss.replaceFrom + '" → "' + iss.replaceTo + '" Uygula';
+                applyBtn.addEventListener('click', function () {
+                  var re = new RegExp(iss.replaceFrom, 'gi');
+                  document.getElementById('f_content').value = document.getElementById('f_content').value.replace(re, iss.replaceTo);
+                  document.getElementById('f_title').value = document.getElementById('f_title').value.replace(re, iss.replaceTo);
+                  runSeo();
+                });
+                div.appendChild(document.createElement('br'));
+                div.appendChild(applyBtn);
+              }
+              box.appendChild(div);
+            });
+
+            var linksBox = document.getElementById('seoInternalLinks');
+            if (data.internalLinks && data.internalLinks.length > 0) {
+              linksBox.innerHTML = '<strong style="font-size:12.5px;">İç Bağlantı Önerileri:</strong>' +
+                '<ul style="margin:6px 0 0; padding-left:16px; font-size:12px; color:#374151;">' +
+                data.internalLinks.map(function (l) {
+                  return '<li>[' + l.title + '](/' + l.lang + '/makaleler/' + l.slug + ')</li>';
+                }).join('') + '</ul>';
+            } else {
+              linksBox.innerHTML = '';
+            }
+          });
+      }
+
+      if (toggle) {
+        toggle.addEventListener('change', function () {
+          var on = toggle.checked;
+          toggleLabel.textContent = on ? 'Açık' : 'Kapalı';
+          panel.style.display = on ? 'block' : 'none';
+          layout.style.gridTemplateColumns = on ? '1fr 345px' : '1fr';
+          fetch('/api/admin/toggle-seo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: on })
+          }).then(function () { if (on) runSeo(); });
+        });
+      }
+
+      var timer;
+      ['f_title', 'f_slug', 'f_subtitle', 'f_tldr', 'f_content', 'f_kw', 'f_mtitle', 'f_mdesc', 'f_lang'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener('input', function () {
+          clearTimeout(timer);
+          timer = setTimeout(runSeo, 450);
+        });
+      });
+      runSeo();
+
+      // 5. 1-Click Auto-Translate
+      document.querySelectorAll('.translate-now-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = Number(document.getElementById('f_id').value || 0);
+          var target = btn.getAttribute('data-target');
+          btn.disabled = true;
+          btn.textContent = 'Çevriliyor...';
+          fetch('/api/admin/translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ articleId: id, targetLang: target })
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d.ok && d.editUrl) window.location.href = d.editUrl;
+              else { alert(d.error || 'Çeviri hatası'); btn.disabled = false; }
+            });
+        });
+      });
+
+      // Expose runSeo & updatePreview for EasyMDE & Doc Importer module below
+      window.__tirendazEditorHooks = { runSeo: runSeo, updatePreview: updatePreview };
+    })();
+  </script>
+
+  <!-- Quill True WYSIWYG Editor + Ordered .docx/.pdf Importer -->
+  <script>
+    import Quill from 'quill';
+    import 'quill/dist/quill.snow.css';
+
+    const editorHost = document.getElementById('quillEditor');
+    const hiddenContent = document.getElementById('f_content') as HTMLTextAreaElement | null;
+
+    if (editorHost && hiddenContent) {
+      const quill = new Quill(editorHost, {
+        theme: 'snow',
+        placeholder: 'Makalenizi buraya yazın veya yukarıdan Word (.docx) / PDF yükleyin…',
+        modules: {
+          toolbar: {
+            container: [
+              [{ header: [2, 3, false] }],
+              ['bold', 'italic', 'underline', 'blockquote'],
+              [{ list: 'ordered' }, { list: 'bullet' }],
+              ['link', 'image'],
+              ['clean'],
+            ],
+            handlers: {
+              image: function () {
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.accept = 'image/jpeg,image/png,image/webp';
+                input.click();
+                input.onchange = async () => {
+                  const file = input.files?.[0];
+                  if (!file) return;
+                  const fd = new FormData();
+                  fd.append('file', file);
+                  const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
+                  const d = await res.json();
+                  if (d.ok && d.url) {
+                    const range = quill.getSelection(true);
+                    quill.insertEmbed(range ? range.index : quill.getLength(), 'image', d.url);
+                  } else {
+                    alert(d.error || 'Görsel yüklenemedi');
+                  }
+                };
+              },
+            },
+          },
+        },
+      });
+
+      const syncToHidden = () => {
+        hiddenContent.value = quill.root.innerHTML;
+      };
+      syncToHidden();
+
+      let seoTimer: ReturnType<typeof setTimeout>;
+      quill.on('text-change', () => {
+        syncToHidden();
+        clearTimeout(seoTimer);
+        seoTimer = setTimeout(() => {
+          (window as any).__tirendazEditorHooks?.runSeo?.();
+        }, 450);
+      });
+
+      const form = document.getElementById('articleForm');
+      form?.addEventListener('submit', syncToHidden);
+
+      // Word (.docx) & PDF (.pdf) Ordered Visual Importer
+      const docInput = document.getElementById('docImportInput') as HTMLInputElement | null;
+      const docStatus = document.getElementById('docImportStatus');
+      docInput?.addEventListener('change', async () => {
+        const file = docInput.files?.[0];
+        if (!file) return;
+        if (docStatus) docStatus.textContent = `“${file.name}” işleniyor ve fotoğraflar sırayla çıkarılıyor…`;
+
+        const fd = new FormData();
+        fd.append('file', file);
+        try {
+          const res = await fetch('/api/admin/import-doc', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            if (docStatus) docStatus.textContent = data.error || 'Dosya aktarılamadı.';
+            return;
+          }
+
+          const titleInput = document.getElementById('f_title') as HTMLInputElement | null;
+          if (titleInput && !titleInput.value.trim() && data.title) {
+            titleInput.value = data.title;
+          }
+
+          quill.clipboard.dangerouslyPasteHTML(data.contentHtml || data.contentMd || '');
+          syncToHidden();
+
+          const coverInput = document.getElementById('f_cover') as HTMLInputElement | null;
+          if (coverInput && !coverInput.value.trim() && data.coverImage) {
+            coverInput.value = data.coverImage;
+            (window as any).__tirendazEditorHooks?.updatePreview?.(data.coverImage);
+          }
+
+          const imgCount = Array.isArray(data.extractedImages) ? data.extractedImages.length : 0;
+          if (docStatus) {
+            docStatus.textContent = `✓ “${file.name}” aktarıldı (${imgCount} fotoğraf orijinal sırasıyla yerleştirildi).`;
+          }
+          (window as any).__tirendazEditorHooks?.runSeo?.();
+        } catch {
+          if (docStatus) docStatus.textContent = 'Aktarım sırasında bağlantı hatası oluştu.';
+        } finally {
+          docInput.value = '';
+        }
+      });
+    }
+  </script>
+</AdminLayout>

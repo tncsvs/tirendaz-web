@@ -1,0 +1,194 @@
+---
+import { attemptAdminLogin, createAdminSession, getAuthenticatedAdmin, logAudit } from '../../lib/auth';
+
+const existing = getAuthenticatedAdmin(Astro.cookies);
+if (existing) {
+  return Astro.redirect('/yonetim/', 302);
+}
+
+let errorMsg = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const username = String(form.get('username') || '');
+  const password = String(form.get('password') || '');
+
+  const res = attemptAdminLogin(username, password);
+  if (res.ok) {
+    const ip = Astro.clientAddress || 'unknown';
+    const ua = Astro.request.headers.get('user-agent') || '';
+    createAdminSession(res.user.id, Astro.cookies, ip, ua);
+    logAudit(res.user.id, 'login_success', 'admin_user', String(res.user.id), 'Giriş yapıldı');
+    return Astro.redirect('/yonetim/', 302);
+  } else {
+    errorMsg = res.error;
+    logAudit(null, 'login_failed', 'admin_user', username.slice(0, 50), res.error);
+  }
+}
+---
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Yönetim Girişi — Tirendâz</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background: #F7F6F2;
+      color: #1B2023;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+    }
+    .brand-side {
+      background: linear-gradient(155deg, #101916 0%, #1B362B 60%, #111815 100%);
+      color: #F4F5F2;
+      padding: 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .brand-emblem {
+      background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 12px;
+      padding: 20px;
+      width: fit-content;
+    }
+    .brand-emblem img { height: 110px; width: auto; display: block; }
+    .brand-copy h2 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 36px;
+      line-height: 1.15;
+      margin: 0 0 12px;
+      text-wrap: balance;
+    }
+    .brand-copy p {
+      font-size: 15px;
+      line-height: 1.65;
+      color: #C5D1CB;
+      max-width: 44ch;
+      margin: 0;
+    }
+
+    .form-side {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 24px;
+    }
+    .form-card {
+      width: 100%;
+      max-width: 410px;
+      background: #FFFFFF;
+      border: 1px solid #E4E1D8;
+      border-radius: 12px;
+      padding: 36px 32px;
+      box-shadow: 0 12px 32px rgba(20,24,22,0.05);
+    }
+    h1 {
+      font-family: 'Newsreader', Georgia, serif;
+      margin: 0 0 6px;
+      font-size: 28px;
+      color: #1B2023;
+    }
+    .sub { margin: 0 0 24px; font-size: 13.5px; color: #5C656E; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; color: #363E45; }
+    input {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid #D6D2C7;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    input:focus-visible {
+      outline: none;
+      border-color: #1E4D3B;
+      box-shadow: 0 0 0 3px rgba(30,77,59,0.16);
+    }
+    button {
+      width: 100%;
+      margin-top: 22px;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #1E4D3B;
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #163B2D; }
+    button:focus-visible { outline: 2px solid #1E4D3B; outline-offset: 2px; }
+    .err {
+      background: #FDF2F2;
+      color: #9F2A2A;
+      border: 1px solid #F3C6C6;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .foot-links {
+      margin-top: 18px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .foot-links a { color: #1E4D3B; text-decoration: none; font-weight: 500; }
+    .foot-links a:hover { text-decoration: underline; }
+
+    @media (max-width: 860px) {
+      body { grid-template-columns: 1fr; }
+      .brand-side { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <section class="brand-side">
+    <div class="brand-emblem">
+      <img src="https://www.tirendaz.com/img/tirendaz_logo.png" alt="Tirendâz" width="160" height="110" />
+    </div>
+    <div class="brand-copy">
+      <h2>Tirendâz Yayın &amp; Arşiv Stüdyosu</h2>
+      <p>
+        2004’ten bu yana biriken 460+ geleneksel Türk okçuluğu makalesi, videosu ve fotoğraf albümünü 4 dilde yönetin.
+      </p>
+    </div>
+    <div style="font-size:12px; color:#8EA198;">Çerezsiz Analitik · Terminoloji Korumalı Çeviri · OWASP Güvenli Oturum</div>
+  </section>
+
+  <main class="form-side">
+    <div class="form-card">
+      <h1>Yönetim Girişi</h1>
+      <p class="sub">Devam etmek için yönetici bilgilerinizi girin.</p>
+      {errorMsg && <div class="err" role="alert">{errorMsg}</div>}
+      <form method="post">
+        <label for="username">Kullanıcı Adı veya E-posta</label>
+        <input id="username" name="username" type="text" required autocomplete="username" spellcheck="false" placeholder="admin…" />
+
+        <label for="password">Şifre</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••••" />
+
+        <button type="submit">Panele Giriş Yap</button>
+      </form>
+      <div class="foot-links">
+        <a href="/yonetim/sifremi-unuttum">Şifremi unuttum</a>
+        <a href="/tr/">Siteye dön</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

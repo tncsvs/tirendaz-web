@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+.env
+.env.local
+.env.production
+*.log
+mockups/
+tirendaz.wordpress.*.xml

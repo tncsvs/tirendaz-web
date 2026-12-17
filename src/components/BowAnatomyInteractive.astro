@@ -1,0 +1,521 @@
+---
+import type { Lang } from '../i18n/translations';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+
+interface BowHotspot {
+  id: string;
+  x: number; // % from left
+  y: number; // % from top
+  zoom: number;
+  name: Record<Lang, string>;
+  materials: Record<Lang, string>;
+  desc: Record<Lang, string>;
+}
+
+const HOTSPOTS: BowHotspot[] = [
+  {
+    id: 'kabza',
+    x: 42.5,
+    y: 43.5,
+    zoom: 2.35,
+    name: {
+      tr: 'Kabza ve İbrancak (Çelik)',
+      en: 'Kabza (Grip) & Çelik Shim',
+      hu: 'Kabza (Markolat) és Çelik',
+      pl: 'Kabza (Majdan) i klin Çelik',
+    },
+    materials: {
+      tr: 'Akçaağaç çekirdek · Kırmızı tezhipli deri · Kemik ibrancak',
+      en: 'Maple core · Lacquered leather · Bone çelik shim',
+      hu: 'Juhar mag · Lakkozott bőr · Csont ék',
+      pl: 'Rdzeń klonowy · Skóra lakierowana · Kościany klin',
+    },
+    desc: {
+      tr: 'Yayın esnemeyen merkez tutamağıdır. Tam ortasındaki fildişi/kemik ibrancak (çelik), iki manda boynuzu şeridinin birleşimini kilitleyerek çekiş kuvvetini iki kanada dengeli dağıtır.',
+      en: 'The rigid central handle of the bow. The bone shim (çelik) at its center locks the seam between the two horn strips and balances draw tension across both limbs.',
+      hu: 'Az íj merev középső markolata. A közepén elhelyezett csonték (çelik) rögzíti a két szarulemez találkozását és egyenletesen osztja el a feszültséget.',
+      pl: 'Sztywny uchwyt centralny łuku. Kościany klin (çelik) pośrodku blokuje połączenie dwóch listew rogowych i równoważy siłę naciągu na obu ramionach.',
+    },
+  },
+  {
+    id: 'sal',
+    x: 44.0,
+    y: 32.5,
+    zoom: 2.3,
+    name: {
+      tr: 'Sal (Çalışan Kanat)',
+      en: 'Sal (Working Limb)',
+      hu: 'Sal (Rugózó íjkar)',
+      pl: 'Sal (Pracujące ramię)',
+    },
+    materials: {
+      tr: 'Manda boynuzu (karın) · Akçaağaç · Aşil tendonu (sırt) · Balık tutkalı',
+      en: 'Water buffalo horn (belly) · Maple · Achilles sinew (back) · Fish glue',
+      hu: 'Bivalyszarv (has) · Juhar · Achilles-ín (hát) · Halenyv',
+      pl: 'Róg bawołu (brzusiec) · Klon · Ścięgno Achillesa (grzbiet) · Klej rybi',
+    },
+    desc: {
+      tr: 'Yayın bükülerek enerji depolayan esnek koludur. Karındaki manda boynuzu basınca, sırttaki aşil tendonu gerilime direnir; balık tutkalı bu katmanları tek parça gibi birleştirir.',
+      en: 'The flexing energy-storing arm of the composite bow. Buffalo horn resists compression on the belly while Achilles sinew handles tension on the back, bonded with fish glue.',
+      hu: 'A kompozit íj hajlékony, energiát tároló szakasza. A szaru a nyomást, az ín a húzást viseli, a rétegeket pedig halenyv köti össze.',
+      pl: 'Elastyczna część ramienia magazynująca energię. Róg bawołu znosi ściskanie, ścięgno Achillesa rozciąganie, a całość spaja klej rybi.',
+    },
+  },
+  {
+    id: 'kasan',
+    x: 41.2,
+    y: 20.5,
+    zoom: 2.35,
+    name: {
+      tr: 'Kasan (Tezhipli Geçiş Bölgesi)',
+      en: 'Kasan (Rigid Outer Limb)',
+      hu: 'Kasan (Merev átmeneti zóna)',
+      pl: 'Kasan (Sztywna strefa przejściowa)',
+    },
+    materials: {
+      tr: 'Üçgen sırtlı akçaağaç · Altın tezhipli deri · Aşil tendonu',
+      en: 'Ridged maple · Gold-gilded leather · Sinew backing',
+      hu: 'Gerinces juhar · Aranyozott bőr · Ínborítás',
+      pl: 'Klon z grzbietem · Skóra ze złoceniem · Podkład ze ścięgna',
+    },
+    desc: {
+      tr: 'Esnek sal ile sert baş arasındaki üçgen mahyalı geçiş bölgesidir. Kolların yana burkulmasını önler ve geleneksel altın tezhip süslemeleriyle korunur.',
+      en: 'The triangular-ridged transition zone between the working limb and tip. It prevents lateral twist and carries traditional gilded Ottoman scrollwork.',
+      hu: 'A rugózó sal és a merev vég közötti gerinces átmenet, amely megakadályozza a karok csavarodását és aranyozott díszítést visel.',
+      pl: 'Strefa przejściowa z wyraźnym grzbietem między pracującym ramieniem a gryfem. Zapobiega skręcaniu ramion i nosi złocone ornamenty.',
+    },
+  },
+  {
+    id: 'bas',
+    x: 24.0,
+    y: 12.2,
+    zoom: 2.5,
+    name: {
+      tr: 'Baş / Siyah ve Tonç',
+      en: 'Baş / Siyah (Tip) & Nock',
+      hu: 'Baş / Siyah (Szarv) és idegakasztó',
+      pl: 'Baş / Siyah (Gryf) i zaczep cięciwy',
+    },
+    materials: {
+      tr: 'Sert akçaağaç · Kırmızı deri sargı · Tonç (kiriş yuvası)',
+      en: 'Hard maple · Crimson wrap · Carved string nock (tonç)',
+      hu: 'Kemény juhar · Vörös bandázs · Faragott idegvájat (tonç)',
+      pl: 'Twardy klon · Owijka karmazynowa · Wycięcie na cięciwę (tonç)',
+    },
+    desc: {
+      tr: 'Yayın ileri kıvrılan esnemez kaldıraç uçlarıdır. Modern makaralı yaylardaki kam etkisi gibi kiriş hızını artırarak kısa Türk yayına yüksek çıkış hızı kazandırır.',
+      en: 'The rigid, forward-angled lever tips. Acting like a natural mechanical cam, they multiply string velocity and give the short Turkish bow exceptional arrow speed.',
+      hu: 'Az íj előrehajló, merev emelőkarjai. Mechanikai erőkarhatásukkal növelik a vessző kezdősebességét a rövid török íjakon.',
+      pl: 'Sztywne, wygięte do przodu dźwignie końcowe. Działają jak naturalna przekładnia, zwiększając prędkość wylotową strzały.',
+    },
+  },
+  {
+    id: 'oklar',
+    x: 58.0,
+    y: 69.5,
+    zoom: 2.1,
+    name: {
+      tr: 'Osmanlı Okları (Yelek & Gez)',
+      en: 'Ottoman Arrows (Fletching & Nock)',
+      hu: 'Oszmán nyílvesszők (Tollazás)',
+      pl: 'Strzały osmańskie (Lotki i osada)',
+    },
+    materials: {
+      tr: 'Çam / kayın gövde · Doğal kuş tüyü yelek · Boynuz gez',
+      en: 'Pine / beech shaft · Natural feather fletching · Horn nock',
+      hu: 'Fenyő / bükk pálca · Természetes madártoll · Szaru ajak',
+      pl: 'Promień sosnowy / bukowy · Lotki z piór · Nasadka rogowa',
+    },
+    desc: {
+      tr: 'Türk yayının yüksek hızına uyum sağlaması için uçtan ortaya doğru incelen (namlu profilli) gövdeye, alçak kesimli yeleklere ve hassas boynuz geze sahiptir.',
+      en: 'Barreled wooden shafts tapering toward both ends, paired with low-profile natural fletching and horn-reinforced nocks engineered for high-velocity flight.',
+      hu: 'Hordó profilú fa nyílvesszők alacsony vágású természetes tollakkal és szaruval erősített ajakkal a nagy sebességű repüléshez.',
+      pl: 'Beczułkowane promienie drewniane z niskimi lotkami z piór i wzmocnionymi rogowo osadami, stworzone do szybkiego lotu.',
+    },
+  },
+];
+
+const HEADINGS: Record<Lang, { kicker: string; title: string; sub: string; reset: string; hint: string }> = {
+  tr: {
+    kicker: 'İnteraktif Müze İncelemesi',
+    title: 'Osmanlı Türk Yayının Bölümleri',
+    sub: 'Fotoğraf üzerindeki noktalara veya parça isimlerine tıklayarak ilgili bölüme yakınlaşın ve malzeme yapısını inceleyin.',
+    reset: 'Tam Görünüm',
+    hint: 'Yakınlaşmak için yay üzerindeki işaretlere tıklayın',
+  },
+  en: {
+    kicker: 'Interactive Museum Inspection',
+    title: 'Anatomy of a Turkish Composite Bow',
+    sub: 'Click any hotspot on the photograph or part list to zoom in and explore its craftsmanship and natural materials.',
+    reset: 'Full View',
+    hint: 'Click any marker on the bow to zoom in',
+  },
+  hu: {
+    kicker: 'Interaktív Múzeumi Vizsgálat',
+    title: 'A Török Kompozit Íj Részei',
+    sub: 'Kattintson a fényképen lévő pontokra vagy a részlistára a nagyításhoz és az anyagok megismeréséhez.',
+    reset: 'Teljes nézet',
+    hint: 'Kattintson az íj pontjaira a nagyításhoz',
+  },
+  pl: {
+    kicker: 'Interaktywna Analiza Muzealna',
+    title: 'Budowa Tureckiego Łuku Kompozytowego',
+    sub: 'Kliknij punkty na zdjęciu lub listę części, aby przybliżyć detal i poznać jego naturalne materiały.',
+    reset: 'Pełny widok',
+    hint: 'Kliknij punkty na łuku, aby przybliżyć',
+  },
+};
+
+const h = HEADINGS[lang];
+---
+
+<section class="wide-container" style="padding-top: 12px; padding-bottom: 44px;">
+  <style>
+    .bow-anatomy-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      align-items: stretch;
+    }
+
+    /* Left: Interactive Zoomable Real Photo */
+    .bow-stage {
+      position: relative;
+      background: #FFFFFF;
+      overflow: hidden;
+      min-height: 430px;
+      max-height: 500px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--border);
+      user-select: none;
+    }
+    .bow-zoom-layer {
+      position: relative;
+      height: 100%;
+      max-height: 490px;
+      aspect-ratio: 682 / 1024;
+      transform-origin: center center;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bow-zoom-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    /* Interactive Hotspot Pins */
+    .hs-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #FFFFFF;
+      background: rgba(30, 77, 59, 0.9);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.28);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      z-index: 4;
+      transition: transform 0.2s, background 0.2s;
+    }
+    .hs-pin::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(198, 156, 83, 0.65);
+      animation: hsPulse 2.4s infinite ease-out;
+    }
+    .hs-pin:hover, .hs-pin.active {
+      background: #9E7B3B;
+      transform: translate(-50%, -50%) scale(1.18);
+      z-index: 6;
+    }
+    .hs-dot-core {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #FFFFFF;
+    }
+    .hs-float-label {
+      position: absolute;
+      left: 28px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(20, 26, 24, 0.88);
+      color: #F7F3EA;
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s;
+    }
+    .hs-pin:hover .hs-float-label,
+    .hs-pin.active .hs-float-label {
+      opacity: 1;
+    }
+
+    @keyframes hsPulse {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    .bow-stage-top {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 8;
+    }
+    .bow-hint-pill {
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      color: #525B63;
+      background: rgba(255,255,255,0.9);
+      border: 1px solid #E0E2DC;
+      padding: 4px 10px;
+      border-radius: 99px;
+    }
+    .bow-reset-btn {
+      pointer-events: auto;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      background: #1E4D3B;
+      color: #FFFFFF;
+      border: none;
+      padding: 5px 12px;
+      border-radius: 99px;
+      cursor: pointer;
+      display: none;
+    }
+    .bow-reset-btn.visible { display: inline-flex; }
+
+    /* Right: Info & Part Selector */
+    .bow-info-col {
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      background: var(--bg);
+    }
+    .bow-kicker {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-2);
+      margin-bottom: 6px;
+    }
+    .bow-info-col h2 {
+      font-family: var(--font-serif);
+      font-size: clamp(24px, 2.4vw, 30px);
+      line-height: 1.2;
+      margin: 0 0 8px;
+      color: var(--ink);
+    }
+    .bow-sub {
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+      margin: 0 0 18px;
+    }
+
+    .part-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-bottom: 18px;
+      font-family: var(--font-ui);
+    }
+    .part-chip {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .part-chip:hover { border-color: var(--accent); }
+    .part-chip.active {
+      background: var(--accent);
+      color: #FFFFFF;
+      border-color: var(--accent);
+    }
+
+    .detail-box {
+      background: var(--surface);
+      border-left: 3px solid var(--accent-2);
+      border-radius: 0 8px 8px 0;
+      padding: 16px 18px;
+    }
+    .detail-box h3 {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      margin: 0 0 6px;
+      color: var(--ink);
+    }
+    .detail-mats {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .detail-box p {
+      font-size: 15.5px;
+      line-height: 1.62;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    @media (max-width: 900px) {
+      .bow-anatomy-box { grid-template-columns: 1fr; }
+      .bow-stage { border-right: none; border-bottom: 1px solid var(--border); min-height: 360px; max-height: 410px; }
+      .bow-info-col { padding: 22px 18px; }
+    }
+  </style>
+
+  <div class="bow-anatomy-box" id="bowAnatomyRoot">
+    <!-- Left: Real Photo with Clickable Zoom Hotspots -->
+    <div class="bow-stage">
+      <div class="bow-stage-top">
+        <span class="bow-hint-pill" id="bowHintPill">{h.hint}</span>
+        <button type="button" class="bow-reset-btn" id="bowResetBtn">{h.reset}</button>
+      </div>
+
+      <div class="bow-zoom-layer" id="bowZoomLayer">
+        <img src="/images/ottoman-bow-anatomy.jpg" alt={h.title} loading="lazy" />
+        {HOTSPOTS.map((hs) => (
+          <button
+            type="button"
+            class="hs-pin"
+            style={`left:${hs.x}%; top:${hs.y}%;`}
+            data-hs-id={hs.id}
+            data-hs-x={hs.x}
+            data-hs-y={hs.y}
+            data-hs-zoom={hs.zoom}
+            data-hs-name={hs.name[lang]}
+            data-hs-mats={hs.materials[lang]}
+            data-hs-desc={hs.desc[lang]}
+            aria-label={hs.name[lang]}
+          >
+            <span class="hs-dot-core"></span>
+            <span class="hs-float-label">{hs.name[lang]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <!-- Right: Part Buttons & Description Card -->
+    <div class="bow-info-col">
+      <div>
+        <div class="bow-kicker">{h.kicker}</div>
+        <h2>{h.title}</h2>
+        <p class="bow-sub">{h.sub}</p>
+
+        <div class="part-chips">
+          {HOTSPOTS.map((hs) => (
+            <button type="button" class="part-chip" data-chip-id={hs.id}>
+              {hs.name[lang]}
+            </button>
+          ))}
+        </div>
+
+        <div class="detail-box">
+          <h3 id="bowDetailName">{HOTSPOTS[0].name[lang]}</h3>
+          <div class="detail-mats" id="bowDetailMats">{HOTSPOTS[0].materials[lang]}</div>
+          <p id="bowDetailDesc">{HOTSPOTS[0].desc[lang]}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var root = document.getElementById('bowAnatomyRoot');
+      if (!root) return;
+      var zoomLayer = document.getElementById('bowZoomLayer');
+      var resetBtn = document.getElementById('bowResetBtn');
+      var nameEl = document.getElementById('bowDetailName');
+      var matsEl = document.getElementById('bowDetailMats');
+      var descEl = document.getElementById('bowDetailDesc');
+
+      var pins = root.querySelectorAll('.hs-pin');
+      var chips = root.querySelectorAll('.part-chip');
+
+      function resetZoom() {
+        zoomLayer.style.transform = 'scale(1) translate(0%, 0%)';
+        resetBtn.classList.remove('visible');
+        pins.forEach(function (p) { p.classList.remove('active'); });
+        chips.forEach(function (c) { c.classList.remove('active'); });
+      }
+
+      function focusPart(id) {
+        var targetPin = root.querySelector('.hs-pin[data-hs-id="' + id + '"]');
+        if (!targetPin) return;
+
+        var x = parseFloat(targetPin.getAttribute('data-hs-x') || '50');
+        var y = parseFloat(targetPin.getAttribute('data-hs-y') || '50');
+        var z = parseFloat(targetPin.getAttribute('data-hs-zoom') || '2.2');
+
+        // Pan toward clicked hotspot while zooming smoothly
+        var tx = (50 - x) * 0.72;
+        var ty = (50 - y) * 0.72;
+        zoomLayer.style.transform = 'scale(' + z + ') translate(' + tx + '%, ' + ty + '%)';
+        resetBtn.classList.add('visible');
+
+        pins.forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-hs-id') === id); });
+        chips.forEach(function (c) { c.classList.toggle('active', c.getAttribute('data-chip-id') === id); });
+
+        nameEl.textContent = targetPin.getAttribute('data-hs-name') || '';
+        matsEl.textContent = targetPin.getAttribute('data-hs-mats') || '';
+        descEl.textContent = targetPin.getAttribute('data-hs-desc') || '';
+      }
+
+      pins.forEach(function (pin) {
+        pin.addEventListener('click', function () {
+          var id = pin.getAttribute('data-hs-id');
+          if (pin.classList.contains('active')) resetZoom();
+          else focusPart(id);
+        });
+      });
+
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var id = chip.getAttribute('data-chip-id');
+          if (chip.classList.contains('active')) resetZoom();
+          else focusPart(id);
+        });
+      });
+
+      resetBtn.addEventListener('click', resetZoom);
+    })();
+  </script>
+</section>

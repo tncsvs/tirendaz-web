@@ -1,0 +1,199 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getAuthenticatedAdmin, logAudit } from '../../lib/auth';
+import { getDb } from '../../db/database';
+import { slugifyForLang } from '../../lib/translator';
+
+const admin = getAuthenticatedAdmin(Astro.cookies);
+if (!admin) return Astro.redirect('/yonetim/login', 302);
+
+const db = getDb();
+let msg = '';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const id = Number(form.get('id') || 0);
+  const name = String(form.get('name') || '').trim();
+  const slug = String(form.get('slug') || '').trim() || slugifyForLang(name);
+  const email = String(form.get('email') || '').trim();
+  const affiliation = String(form.get('affiliation') || '').trim();
+  const avatarUrl = String(form.get('avatar_url') || '').trim();
+  const bioTr = String(form.get('bio_tr') || '').trim();
+  const bioEn = String(form.get('bio_en') || '').trim();
+  const bioHu = String(form.get('bio_hu') || '').trim();
+  const bioPl = String(form.get('bio_pl') || '').trim();
+
+  if (name) {
+    if (id > 0) {
+      db.prepare(`
+        UPDATE authors SET slug=?, name=?, email=?, affiliation=?, avatar_url=?, bio_tr=?, bio_en=?, bio_hu=?, bio_pl=?, updated_at=datetime('now')
+        WHERE id=?
+      `).run(slug, name, email, affiliation, avatarUrl, bioTr, bioEn, bioHu, bioPl, id);
+      logAudit(admin.id, 'update_author', 'author', String(id), name);
+      msg = 'Yazar profili güncellendi.';
+    } else {
+      const info = db.prepare(`
+        INSERT INTO authors (slug, name, email, affiliation, avatar_url, bio_tr, bio_en, bio_hu, bio_pl)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(slug, name, email, affiliation, avatarUrl, bioTr, bioEn, bioHu, bioPl);
+      logAudit(admin.id, 'create_author', 'author', String(info.lastInsertRowid), name);
+      msg = 'Yeni yazar profili oluşturuldu.';
+    }
+  }
+}
+
+const editId = Number(Astro.url.searchParams.get('edit') || 0);
+const editing = editId > 0 ? (db.prepare(`SELECT * FROM authors WHERE id = ?`).get(editId) as any) : null;
+const authors = db.prepare(`
+  SELECT au.*, COUNT(a.id) AS article_count
+  FROM authors au
+  LEFT JOIN articles a ON a.author_id = au.id AND a.status != 'trash'
+  GROUP BY au.id
+  ORDER BY article_count DESC, au.name ASC
+`).all() as Array<any>;
+---
+
+<AdminLayout title="Yazar Profilleri" active="authors" username={admin.username}>
+  <style>
+    .author-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .author-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .author-card {
+      background: var(--adm-surface);
+      border: 1px solid var(--adm-border);
+      border-radius: var(--adm-radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .author-card-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .author-card-head img {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--adm-border);
+      background: var(--adm-muted-bg);
+    }
+    @media (max-width: 960px) { .author-layout { grid-template-columns: 1fr; } }
+  </style>
+
+  <div class="topbar">
+    <div>
+      <h1>Yazar Profilleri</h1>
+      <p class="topbar-sub">Yazar fotoğrafı, e-posta ve 4 dilde biyografileri yalnızca bu ekrandan yönetebilirsiniz</p>
+    </div>
+    {editing && <a href="/yonetim/yazarlar" class="btn">+ Yeni Yazar Ekle</a>}
+  </div>
+
+  {msg && <div style="background:#E3F3EA; border:1px solid #B7DEC8; color:#165B3F; padding:12px 15px; border-radius:8px; margin-bottom:18px; font-size:13.5px;">{msg}</div>}
+
+  <div class="author-layout">
+    <!-- Visual Author Cards -->
+    <div class="author-cards">
+      {authors.map((a) => (
+        <article class="author-card">
+          <div class="author-card-head">
+            <img src={a.avatar_url || 'https://www.tirendaz.com/img/tirendaz_logo.png'} alt={a.name} width="54" height="54" loading="lazy" />
+            <div style="min-width:0;">
+              <strong style="font-size:15.5px; display:block;">{a.name}</strong>
+              <span style="font-size:12px; color:var(--adm-muted); display:block; overflow:hidden; text-overflow:ellipsis;">{a.email || 'E-posta eklenmedi'}</span>
+            </div>
+          </div>
+          <div style="font-size:12.5px; color:var(--adm-muted);">{a.affiliation || 'Tirendâz Geleneksel Türk Okçuluğu'}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:auto; padding-top:10px; border-top:1px solid #EFECE4;">
+            <span class="badge badge-gray" style="font-variant-numeric:tabular-nums;">{a.article_count} makale</span>
+            <div style="display:flex; gap:6px;">
+              <a href={`/yonetim/yazarlar?edit=${a.id}`} class="btn btn-sm">Düzenle</a>
+              <a href={`/tr/yazarlar/${a.slug}`} target="_blank" class="btn btn-sm">Profil ↗</a>
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+
+    <!-- Clean Side Editor Form -->
+    <form method="post" class="card" style="position:sticky; top:78px;">
+      <h2 class="card-title">{editing ? `Düzenle: ${editing.name}` : 'Yeni Yazar Profili'}</h2>
+      <p class="card-sub">Makalelerde yazar adının yanında e-posta ikonu ve kurum bilgisi görünür</p>
+      <input type="hidden" name="id" value={editing?.id || 0} />
+
+      <label class="fl">Ad Soyad</label>
+      <input type="text" name="name" value={editing?.name || ''} required placeholder="Dr. Murat Özveri…" />
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label class="fl">Profil URL</label>
+          <input type="text" name="slug" value={editing?.slug || ''} spellcheck="false" placeholder="otomatik…" />
+        </div>
+        <div>
+          <label class="fl">E-posta</label>
+          <input type="email" name="email" value={editing?.email || ''} spellcheck="false" placeholder="isim@tirendaz.com…" />
+        </div>
+      </div>
+
+      <label class="fl">Kurum / Ünvan</label>
+      <input type="text" name="affiliation" value={editing?.affiliation || ''} placeholder="Tirendâz Geleneksel Türk Okçuluğu, İstanbul…" />
+
+      <label class="fl">Profil Fotoğrafı</label>
+      <div style="display:flex; gap:12px; align-items:center;">
+        <img id="avatarPreview" src={editing?.avatar_url || 'https://www.tirendaz.com/img/tirendaz_logo.png'} alt="" width="48" height="48" style="border-radius:50%; object-fit:cover; border:1px solid var(--adm-border);" />
+        <div style="flex:1;">
+          <input type="text" name="avatar_url" id="avatarInput" value={editing?.avatar_url || ''} placeholder="Fotoğraf URL veya dosya seçin…" />
+          <input type="file" id="avatarUpload" accept="image/jpeg,image/png,image/webp" style="margin-top:6px; font-size:12px;" />
+        </div>
+      </div>
+
+      <label class="fl">Biyografi (TR)</label>
+      <textarea name="bio_tr" rows="2">{editing?.bio_tr || ''}</textarea>
+
+      <label class="fl">Biography (EN)</label>
+      <textarea name="bio_en" rows="2">{editing?.bio_en || ''}</textarea>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label class="fl">Életrajz (HU)</label>
+          <textarea name="bio_hu" rows="2">{editing?.bio_hu || ''}</textarea>
+        </div>
+        <div>
+          <label class="fl">Biografia (PL)</label>
+          <textarea name="bio_pl" rows="2">{editing?.bio_pl || ''}</textarea>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="margin-top:16px; width:100%; justify-content:center;">Profili Kaydet</button>
+    </form>
+  </div>
+
+  <script is:inline>
+    var up = document.getElementById('avatarUpload');
+    var avIn = document.getElementById('avatarInput');
+    var avPrev = document.getElementById('avatarPreview');
+    if (up) {
+      up.addEventListener('change', function () {
+        if (!up.files || !up.files[0]) return;
+        var fd = new FormData();
+        fd.append('file', up.files[0]);
+        fetch('/api/admin/upload', { method: 'POST', body: fd })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d.ok && d.url) { avIn.value = d.url; avPrev.src = d.url; }
+            else alert(d.error || 'Yükleme hatası');
+          });
+      });
+    }
+  </script>
+</AdminLayout>

@@ -1,0 +1,81 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getDb } from '../../db/database';
+import { isValidLang, t, type Lang } from '../../i18n/translations';
+
+const langParam = Astro.params.lang;
+if (!isValidLang(langParam)) return Astro.redirect('/tr/haberler', 302);
+const lang: Lang = langParam;
+
+const yearParam = (Astro.url.searchParams.get('year') || '').trim();
+const selectedYear = /^\d{4}$/.test(yearParam) ? yearParam : '';
+
+const db = getDb();
+const catNames = lang === 'en' ? ['News'] : ['Haberler', 'News'];
+const placeholders = catNames.map(() => '?').join(',');
+
+const yearRows = db.prepare(`
+  SELECT substr(published_at, 1, 4) AS yr, COUNT(*) AS cnt
+  FROM articles
+  WHERE lang = ? AND status = 'published' AND category IN (${placeholders})
+  GROUP BY yr ORDER BY yr DESC
+`).all(lang, ...catNames) as Array<{ yr: string; cnt: number }>;
+
+const items = (selectedYear
+  ? db.prepare(`
+      SELECT slug, title, subtitle, cover_image, published_at, reading_time_min
+      FROM articles
+      WHERE lang = ? AND status = 'published' AND category IN (${placeholders}) AND substr(published_at, 1, 4) = ?
+      ORDER BY published_at DESC, id DESC
+    `).all(lang, ...catNames, selectedYear)
+  : db.prepare(`
+      SELECT slug, title, subtitle, cover_image, published_at, reading_time_min
+      FROM articles
+      WHERE lang = ? AND status = 'published' AND category IN (${placeholders})
+      ORDER BY published_at DESC, id DESC
+    `).all(lang, ...catNames)) as Array<any>;
+---
+
+<BaseLayout
+  lang={lang}
+  title={`${t(lang, 'navNews')} — Tirendâz`}
+  canonicalPath={`/${lang}/haberler`}
+  alternateLinks={{ tr: '/tr/haberler', en: '/en/haberler', hu: '/hu/haberler', pl: '/pl/haberler' }}
+  activeNav="news"
+>
+  <style>
+    .year-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:28px; padding-bottom:16px; border-bottom:1px solid var(--border); font-family:var(--font-ui); }
+    .year-pill { padding:6px 13px; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
+    .year-pill.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  </style>
+
+  <main class="wide-container">
+    <h1 style="font-family:var(--font-serif); font-size:36px; margin:0 0 22px;">{t(lang, 'navNews')} ({items.length})</h1>
+
+    <div class="year-bar">
+      <a href={`/${lang}/haberler`} class={`year-pill ${!selectedYear ? 'active' : ''}`}>{t(lang, 'allYears')}</a>
+      {yearRows.map((yr) => (
+        <a href={`/${lang}/haberler?year=${yr.yr}`} class={`year-pill ${selectedYear === yr.yr ? 'active' : ''}`}>{yr.yr} ({yr.cnt})</a>
+      ))}
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:24px;">
+      {items.map((art) => (
+        <article style="background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; display:flex; flex-direction:column;">
+          {art.cover_image && (
+            <a href={`/${lang}/makaleler/${art.slug}`}>
+              <img src={art.cover_image} alt={art.title} style="width:100%; aspect-ratio:16/9; object-fit:cover; display:block;" loading="lazy" />
+            </a>
+          )}
+          <div style="padding:18px; display:flex; flex-direction:column; gap:8px; flex:1;">
+            <span style="font-family:var(--font-ui); font-size:12px; color:var(--accent-2); font-weight:600;">{art.published_at}</span>
+            <h2 style="font-family:var(--font-serif); font-size:20px; margin:0; line-height:1.28;">
+              <a href={`/${lang}/makaleler/${art.slug}`} style="color:var(--ink); text-decoration:none;">{art.title}</a>
+            </h2>
+            <p style="font-size:14.5px; color:var(--ink-muted); margin:0; line-height:1.55;">{art.subtitle}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+  </main>
+</BaseLayout>

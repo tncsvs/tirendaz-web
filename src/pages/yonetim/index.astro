@@ -1,0 +1,441 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getAuthenticatedAdmin } from '../../lib/auth';
+import { getDb } from '../../db/database';
+
+const admin = getAuthenticatedAdmin(Astro.cookies);
+if (!admin) return Astro.redirect('/yonetim/login', 302);
+
+const db = getDb();
+
+const totalArticles = (db.prepare(`SELECT COUNT(*) AS c FROM articles WHERE status != 'trash'`).get() as any).c;
+const totalAuthors = (db.prepare(`SELECT COUNT(*) AS c FROM authors`).get() as any).c;
+const views30d = (db.prepare(`SELECT COUNT(*) AS c FROM page_views WHERE created_at >= datetime('now', '-30 days')`).get() as any).c;
+const pdfDownloads30d = (db.prepare(`SELECT COUNT(*) AS c FROM pdf_downloads WHERE created_at >= datetime('now', '-30 days')`).get() as any).c;
+const avgScroll30d = (db.prepare(`SELECT COALESCE(ROUND(AVG(scroll_depth)), 0) AS avg_s FROM page_views WHERE created_at >= datetime('now', '-30 days')`).get() as any).avg_s;
+
+// Build 14-day daily traffic series for the SVG Area + Bar chart
+const rawDailyViews = db.prepare(`
+  SELECT date(created_at) AS d, COUNT(*) AS cnt
+  FROM page_views
+  WHERE created_at >= date('now', '-13 days')
+  GROUP BY d
+`).all() as Array<{ d: string; cnt: number }>;
+
+const rawDailyPdfs = db.prepare(`
+  SELECT date(created_at) AS d, COUNT(*) AS cnt
+  FROM pdf_downloads
+  WHERE created_at >= date('now', '-13 days')
+  GROUP BY d
+`).all() as Array<{ d: string; cnt: number }>;
+
+const viewMap = new Map(rawDailyViews.map((r) => [r.d, r.cnt]));
+const pdfMap = new Map(rawDailyPdfs.map((r) => [r.d, r.cnt]));
+
+const chartDays: Array<{ date: string; label: string; views: number; pdfs: number }> = [];
+for (let i = 13; i >= 0; i--) {
+  const dt = new Date(Date.now() - i * 86400000);
+  const iso = dt.toISOString().slice(0, 10);
+  const label = `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  chartDays.push({
+    date: iso,
+    label,
+    views: viewMap.get(iso) || 0,
+    pdfs: pdfMap.get(iso) || 0,
+  });
+}
+
+const maxVal = Math.max(5, ...chartDays.map((d) => d.views));
+
+// Compute SVG coordinates (viewBox 0 0 840 220)
+const chartW = 840;
+const chartH = 185;
+const padL = 36;
+const padR = 16;
+const padT = 16;
+const plotW = chartW - padL - padR;
+const plotH = chartH - padT;
+
+const points = chartDays.map((d, idx) => {
+  const x = padL + (idx / (chartDays.length - 1)) * plotW;
+  const y = padT + plotH - (d.views / maxVal) * plotH;
+  const pdfH = (d.pdfs / maxVal) * plotH;
+  return { ...d, x, y, pdfH };
+});
+
+const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+// Language breakdown
+const langCounts = db.prepare(`
+  SELECT lang, COUNT(*) AS cnt FROM articles WHERE status = 'published' GROUP BY lang ORDER BY cnt DESC
+`).all() as Array<{ lang: string; cnt: number }>;
+
+const topArticles = db.prepare(`
+  SELECT
+    a.id, a.title, a.lang, a.slug,
+    COUNT(v.id) AS views,
+    COALESCE(ROUND(AVG(v.scroll_depth)), 0) AS avg_scroll,
+    (SELECT COUNT(*) FROM pdf_downloads d WHERE d.article_id = a.id) AS pdfs
+  FROM articles a
+  LEFT JOIN page_views v ON v.article_id = a.id AND v.created_at >= datetime('now', '-30 days')
+  WHERE a.status = 'published'
+  GROUP BY a.id
+  ORDER BY views DESC, a.published_at DESC
+  LIMIT 8
+`).all() as Array<any>;
+
+const zeroResultSearches = db.prepare(`
+  SELECT query, lang, COUNT(*) AS cnt
+  FROM search_logs
+  WHERE results_count = 0 AND created_at >= datetime('now', '-30 days')
+  GROUP BY lower(query), lang
+  ORDER BY cnt DESC
+  LIMIT 6
+`).all() as Array<any>;
+
+const recentAudits = db.prepare(`
+  SELECT action, details, created_at
+  FROM audit_logs
+  ORDER BY id DESC
+  LIMIT 6
+`).all() as Array<any>;
+
+const seoSetting = (db.prepare(`SELECT value FROM site_settings WHERE key = 'seo_assistant_enabled'`).get() as any)?.value !== 'false';
+---
+
+<AdminLayout title="Trafik & Genel Bakış" active="dashboard" username={admin.username}>
+  <style>
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .kpi-card {
+      background: var(--adm-surface);
+      border: 1px solid var(--adm-border);
+      border-radius: var(--adm-radius);
+      padding: 18px 20px;
+    }
+    .kpi-label { font-size: 12.5px; color: var(--adm-muted); font-weight: 500; }
+    .kpi-val {
+      font-family: var(--font-serif);
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--adm-ink);
+      margin: 6px 0 4px;
+      line-height: 1;
+    }
+    .kpi-sub { font-size: 12px; color: var(--adm-accent); font-weight: 500; }
+
+    .chart-shell { position: relative; width: 100%; }
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--adm-muted);
+      margin-bottom: 8px;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    .chart-tooltip {
+      position: absolute;
+      display: none;
+      background: #1B2023;
+      color: #F7F6F2;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      pointer-events: none;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+      white-space: nowrap;
+      z-index: 10;
+    }
+
+    .scroll-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .scroll-bar-track {
+      width: 78px;
+      height: 6px;
+      background: #ECE9E0;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .scroll-bar-fill {
+      height: 100%;
+      background: var(--adm-accent);
+      border-radius: 99px;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.55fr 0.85fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .two-col-even {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .two-col, .two-col-even { grid-template-columns: 1fr; }
+    }
+  </style>
+
+  <div class="topbar">
+    <div>
+      <h1>Trafik ve Genel Bakış</h1>
+      <p class="topbar-sub">Çerezsiz, KVKK/GDPR uyumlu okuma ve PDF indirme istatistikleri</p>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <label class="btn" style="font-weight:500;">
+        <input id="globalSeoToggle" type="checkbox" checked={seoSetting} style="margin:0;" />
+        <span>SEO Asistanı: <strong id="globalSeoText">{seoSetting ? 'Açık' : 'Kapalı'}</strong></span>
+      </label>
+      <a href="/yonetim/makaleler/duzenle" class="btn btn-primary">+ Yeni Makale Yaz</a>
+    </div>
+  </div>
+
+  <!-- 4 Clean KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Son 30 Gün Okuma</div>
+      <div class="kpi-val">{views30d}</div>
+      <div class="kpi-sub">Çerezsiz tekil oturumlar</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Ortalama Okunma Oranı</div>
+      <div class="kpi-val">%{avgScroll30d}</div>
+      <div class="kpi-sub">Sayfa sonuna erişim</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">PDF İndirmeleri</div>
+      <div class="kpi-val">{pdfDownloads30d}</div>
+      <div class="kpi-sub">Son 30 gün</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Yayın Arşivi</div>
+      <div class="kpi-val">{totalArticles}</div>
+      <div class="kpi-sub">{totalAuthors} kayıtlı yazar · 4 dil</div>
+    </div>
+  </div>
+
+  <!-- Interactive 14-Day SVG Traffic Chart + Language Distribution -->
+  <div class="two-col">
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+        <div>
+          <h2 class="card-title">Son 14 Günlük Okuma ve PDF Grafiği</h2>
+          <p class="card-sub">Noktaların üzerine gelerek günlük sayıları görebilirsiniz</p>
+        </div>
+        <div class="chart-legend">
+          <span><i class="legend-dot" style="background:#1E4D3B;"></i>Okuma</span>
+          <span><i class="legend-dot" style="background:#B67A34;"></i>PDF İndirme</span>
+        </div>
+      </div>
+
+      <div class="chart-shell" id="chartShell">
+        <div id="chartTooltip" class="chart-tooltip"></div>
+        <svg viewBox={`0 0 ${chartW} 218`} style="width:100%; height:auto; display:block;" role="img" aria-label="14 Günlük Trafik Grafiği">
+          <defs>
+            <linearGradient id="pineArea" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1E4D3B" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#1E4D3B" stop-opacity="0.01" />
+            </linearGradient>
+          </defs>
+
+          <!-- Horizontal gridlines -->
+          {[0, 0.5, 1].map((frac) => {
+            const y = padT + plotH * (1 - frac);
+            const val = Math.round(maxVal * frac);
+            return (
+              <g>
+                <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="#ECE9E0" stroke-width="1" />
+                <text x={padL - 8} y={y + 4} text-anchor="end" font-size="11" fill="#7D858C">{val}</text>
+              </g>
+            );
+          })}
+
+          <!-- Area & Smooth Line -->
+          <path d={areaPath} fill="url(#pineArea)" />
+          <path d={linePath} fill="none" stroke="#1E4D3B" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+
+          <!-- PDF bars + Interactive Points + X Labels -->
+          {points.map((p, idx) => (
+            <g>
+              {p.pdfH > 0 && (
+                <rect x={p.x - 5} y={padT + plotH - p.pdfH} width="10" height={p.pdfH} rx="2" fill="#B67A34" opacity="0.78" />
+              )}
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r="4.5"
+                fill="#FFFFFF"
+                stroke="#1E4D3B"
+                stroke-width="2.2"
+                class="chart-pt"
+                data-label={p.label}
+                data-views={p.views}
+                data-pdfs={p.pdfs}
+                style="cursor:pointer;"
+              />
+              {(idx % 2 === 0 || idx === points.length - 1) && (
+                <text x={p.x} y="208" text-anchor="middle" font-size="11" fill="#6E7780">{p.label}</text>
+              )}
+            </g>
+          ))}
+        </svg>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Dil Dağılımı</h2>
+      <p class="card-sub">Yayındaki makalelerin 4 dile göre durumu</p>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        {['tr', 'en', 'hu', 'pl'].map((l) => {
+          const found = langCounts.find((x) => x.lang === l);
+          const count = found ? found.cnt : 0;
+          const pct = totalArticles > 0 ? Math.round((count / totalArticles) * 100) : 0;
+          return (
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:13px; margin-bottom:5px;">
+                <strong>{l.toUpperCase()}</strong>
+                <span style="color:var(--adm-muted);">{count} makale (%{pct})</span>
+              </div>
+              <div style="height:8px; background:#EFECE5; border-radius:99px; overflow:hidden;">
+                <div style={`height:100%; width:${pct}%; background:#1E4D3B; border-radius:99px;`}></div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div style="margin-top:18px; padding-top:14px; border-top:1px solid #EFECE5;">
+        <a href="/yonetim/makaleler" class="btn btn-sm" style="width:100%; justify-content:center;">Makale Çevirilerini Yönet</a>
+      </div>
+    </section>
+  </div>
+
+  <!-- Most Read Articles -->
+  <section class="card">
+    <h2 class="card-title">En Çok Okunan Makaleler</h2>
+    <p class="card-sub">Son 30 gündeki okuma, sonuna kadar okunma oranı ve PDF indirmeleri</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Makale</th>
+          <th>Dil</th>
+          <th>Okuma</th>
+          <th>Okunma Oranı</th>
+          <th>PDF</th>
+        </tr>
+      </thead>
+      <tbody>
+        {topArticles.map((row) => (
+          <tr>
+            <td>
+              <a href={`/yonetim/makaleler/duzenle?id=${row.id}`} style="color:var(--adm-ink); font-weight:600; text-decoration:none;">{row.title}</a>
+            </td>
+            <td><span class="badge badge-gray">{row.lang.toUpperCase()}</span></td>
+            <td><strong>{row.views}</strong></td>
+            <td>
+              <div class="scroll-bar-wrap">
+                <div class="scroll-bar-track"><div class="scroll-bar-fill" style={`width:${row.avg_scroll}%;`}></div></div>
+                <span style="font-size:12.5px; color:var(--adm-muted);">%{row.avg_scroll}</span>
+              </div>
+            </td>
+            <td>{row.pdfs}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Zero-Result Searches + Audit Log -->
+  <div class="two-col-even">
+    <section class="card">
+      <h2 class="card-title">Sonuç Bulunamayan Aramalar</h2>
+      <p class="card-sub">Okuyucuların arayıp bulamadığı konular (yeni makale fikirleri)</p>
+      {zeroResultSearches.length === 0 ? (
+        <p style="font-size:13px; color:var(--adm-muted); margin:0;">Henüz sonuçsuz arama kaydı yok. Okuyucular arama yaptıkça burada görünecektir.</p>
+      ) : (
+        <table>
+          <thead><tr><th>Aranan Terim</th><th>Dil</th><th>Adet</th></tr></thead>
+          <tbody>
+            {zeroResultSearches.map((s) => (
+              <tr><td><strong>{s.query}</strong></td><td>{s.lang.toUpperCase()}</td><td>{s.cnt}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Son İşlemler</h2>
+      <p class="card-sub">Güvenlik ve yönetim denetim kaydı</p>
+      {recentAudits.length === 0 ? (
+        <p style="font-size:13px; color:var(--adm-muted); margin:0;">Henüz işlem kaydı oluşmadı.</p>
+      ) : (
+        <table>
+          <thead><tr><th>İşlem</th><th>Detay</th><th>Tarih</th></tr></thead>
+          <tbody>
+            {recentAudits.map((a) => (
+              <tr>
+                <td><span class="badge badge-gray">{a.action}</span></td>
+                <td style="font-size:12.5px;">{a.details}</td>
+                <td style="font-size:11.5px; color:var(--adm-muted);">{a.created_at}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var cb = document.getElementById('globalSeoToggle');
+      var txt = document.getElementById('globalSeoText');
+      if (cb) {
+        cb.addEventListener('change', function () {
+          fetch('/api/admin/toggle-seo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: cb.checked })
+          }).then(function () {
+            if (txt) txt.textContent = cb.checked ? 'Açık' : 'Kapalı';
+          });
+        });
+      }
+
+      // Interactive SVG chart hover tooltip
+      var shell = document.getElementById('chartShell');
+      var tip = document.getElementById('chartTooltip');
+      document.querySelectorAll('.chart-pt').forEach(function (pt) {
+        pt.addEventListener('mouseenter', function (e) {
+          if (!tip || !shell) return;
+          var rect = shell.getBoundingClientRect();
+          tip.innerHTML = '<strong>' + pt.getAttribute('data-label') + '</strong> · Okuma: ' + pt.getAttribute('data-views') + ' · PDF: ' + pt.getAttribute('data-pdfs');
+          tip.style.display = 'block';
+          tip.style.left = Math.min(rect.width - 170, Math.max(8, e.clientX - rect.left - 60)) + 'px';
+          tip.style.top = Math.max(4, e.clientY - rect.top - 42) + 'px';
+        });
+        pt.addEventListener('mouseleave', function () {
+          if (tip) tip.style.display = 'none';
+        });
+      });
+    })();
+  </script>
+</AdminLayout>

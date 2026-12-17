@@ -1,0 +1,254 @@
+---
+import '../styles/global.css';
+import { LANG_LABELS, SUPPORTED_LANGS, t, type Lang } from '../i18n/translations';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description?: string;
+  canonicalPath?: string;
+  alternateLinks?: Partial<Record<Lang, string>>;
+  isArticle?: boolean;
+  activeNav?: 'home' | 'articles' | 'videos' | 'news' | 'galleries' | 'publications' | 'authors' | 'about';
+}
+
+const {
+  lang,
+  title,
+  description = t(lang, 'heroSubtitle'),
+  canonicalPath = `/${lang}/`,
+  alternateLinks,
+  isArticle = false,
+  activeNav = 'home',
+} = Astro.props;
+
+const siteUrl = (process.env.SITE_URL || 'https://www.tirendaz.com').replace(/\/$/, '');
+const canonicalUrl = `${siteUrl}${canonicalPath}`;
+---
+
+<!DOCTYPE html>
+<html lang={lang} data-tone="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonicalUrl} />
+  {alternateLinks && Object.entries(alternateLinks).map(([l, href]) => (
+    <link rel="alternate" hreflang={l} href={`${siteUrl}${href}`} />
+  ))}
+  <link rel="alternate" hreflang="x-default" href={`${siteUrl}/tr/`} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content={isArticle ? 'article' : 'website'} />
+  <meta property="og:url" content={canonicalUrl} />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script is:inline>
+    (function () {
+      try {
+        var saved = localStorage.getItem('tirendaz_tone');
+        if (saved === 'sepia' || saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-tone', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a href={`/${lang}/`} class="brand">
+        <span class="brand-name">Tirendâz</span>
+        <span class="brand-tag">{t(lang, 'siteTag')}</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Ana Menü">
+        <a href={`/${lang}/`} class={activeNav === 'home' ? 'active' : ''}>{t(lang, 'navHome')}</a>
+        <a href={`/${lang}/arama`} class={activeNav === 'articles' ? 'active' : ''}>{t(lang, 'navArticles')}</a>
+        <a href={`/${lang}/videolar`} class={activeNav === 'videos' ? 'active' : ''}>{t(lang, 'navVideos')}</a>
+        <a href={`/${lang}/haberler`} class={activeNav === 'news' ? 'active' : ''}>{t(lang, 'navNews')}</a>
+        <a href={`/${lang}/galeriler`} class={activeNav === 'galleries' ? 'active' : ''}>{t(lang, 'navGalleries')}</a>
+        <a href={`/${lang}/yayinlar`} class={activeNav === 'publications' ? 'active' : ''}>{t(lang, 'navPublications')}</a>
+        <a href={`/${lang}/hakkimizda`} class={activeNav === 'about' ? 'active' : ''}>{t(lang, 'navAbout')}</a>
+      </nav>
+
+      <div class="lang-pills" aria-label="Dil Seçimi">
+        {SUPPORTED_LANGS.map((l) => {
+          const target = alternateLinks?.[l] || `/${l}/`;
+          return (
+            <a href={target} class={l === lang ? 'active' : ''} hreflang={l}>
+              {LANG_LABELS[l].short}
+            </a>
+          );
+        })}
+      </div>
+    </div>
+    {isArticle && (
+      <div style="height: 3px; background: var(--surface); width: 100%;">
+        <div id="topHairlineProgress" style="height: 100%; width: 0%; background: var(--accent); transition: width 0.12s;"></div>
+      </div>
+    )}
+  </header>
+
+  <slot />
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>© {new Date().getFullYear()} Tirendâz — {t(lang, 'siteTag')}</div>
+      <div style="display:flex; gap:16px;">
+        <a href={`/${lang}/arama`} style="color:inherit; text-decoration:none;">{t(lang, 'navArticles')}</a>
+        <a href={`/${lang}/hakkimizda`} style="color:inherit; text-decoration:none;">{t(lang, 'navAbout')}</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Discreet Bottom-Right Theme & Reading Appearance Control -->
+  <div class="tone-fab-wrap">
+    <div id="tonePopover" class="tone-popover" role="dialog" aria-label={t(lang, 'themeSettings')}>
+      <div style="font-size:12px; font-weight:600; color:var(--ink-muted);">{t(lang, 'themeSettings')}</div>
+      <div class="tone-row">
+        <button type="button" class="tone-chip" data-set-tone="light">{t(lang, 'themeLight')}</button>
+        <button type="button" class="tone-chip" data-set-tone="sepia">{t(lang, 'themeSepia')}</button>
+        <button type="button" class="tone-chip" data-set-tone="dark">{t(lang, 'themeDark')}</button>
+      </div>
+      {isArticle && (
+        <>
+          <div class="tone-row">
+            <button type="button" class="tone-chip" id="fontDecBtn">A−</button>
+            <button type="button" class="tone-chip" id="fontIncBtn">A+</button>
+          </div>
+          <button type="button" class="tone-chip" id="focusModeBtn">{t(lang, 'focusMode')}</button>
+        </>
+      )}
+    </div>
+    <button type="button" id="toneFab" class="tone-fab" title={t(lang, 'themeSettings')} aria-label={t(lang, 'themeSettings')}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Instant Ctrl+K Search Palette -->
+  <div id="cmdSearchModal" data-lang={lang} style="display:none; position:fixed; inset:0; z-index:450; background:rgba(16,22,20,0.62); backdrop-filter:blur(4px); align-items:flex-start; justify-content:center; padding:84px 16px 24px;">
+    <div style="width:100%; max-width:620px; background:var(--bg); border:1px solid var(--border); border-radius:12px; box-shadow:0 24px 64px rgba(0,0,0,0.3); overflow:hidden; font-family:var(--font-ui);">
+      <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--border);">
+        <span style="color:var(--ink-muted); font-size:17px;">⌕</span>
+        <input id="cmdSearchInput" type="search" placeholder={t(lang, 'searchPlaceholder')} style="flex:1; border:none; outline:none; background:transparent; color:var(--ink); font-size:15px; font-family:inherit;" />
+        <kbd style="font-size:11px; padding:2px 6px; border:1px solid var(--border); border-radius:4px; color:var(--ink-muted);">ESC</kbd>
+      </div>
+      <div id="cmdSearchResults" style="max-height:360px; overflow-y:auto; padding:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Global Lightbox -->
+  <div id="globalLightbox" style="display:none; position:fixed; inset:0; z-index:400; background:rgba(10,13,15,0.9); align-items:center; justify-content:center; flex-direction:column; padding:24px; cursor:zoom-out;">
+    <img id="lbImg" src="" alt="" style="max-width:90vw; max-height:78vh; border-radius:6px; box-shadow:0 20px 60px rgba(0,0,0,0.55);" />
+    <div id="lbCap" style="margin-top:14px; color:#E6EAEF; font-family:var(--font-ui); font-size:14px; max-width:720px; text-align:center;"></div>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var fab = document.getElementById('toneFab');
+      var pop = document.getElementById('tonePopover');
+      function syncActiveTone() {
+        var current = document.documentElement.getAttribute('data-tone') || 'light';
+        document.querySelectorAll('[data-set-tone]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.getAttribute('data-set-tone') === current);
+        });
+      }
+      syncActiveTone();
+
+      if (fab && pop) {
+        fab.addEventListener('click', function (e) {
+          e.stopPropagation();
+          pop.classList.toggle('open');
+        });
+        document.addEventListener('click', function (e) {
+          if (!pop.contains(e.target) && e.target !== fab) pop.classList.remove('open');
+        });
+      }
+
+      document.querySelectorAll('[data-set-tone]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var tone = btn.getAttribute('data-set-tone');
+          document.documentElement.setAttribute('data-tone', tone);
+          try { localStorage.setItem('tirendaz_tone', tone); } catch (e) {}
+          syncActiveTone();
+        });
+      });
+
+      // Global lightbox handler
+      var lb = document.getElementById('globalLightbox');
+      var lbImg = document.getElementById('lbImg');
+      var lbCap = document.getElementById('lbCap');
+      document.addEventListener('click', function (e) {
+        var trigger = e.target.closest('[data-lightbox-src]');
+        if (trigger && lb && lbImg && lbCap) {
+          lbImg.src = trigger.getAttribute('data-lightbox-src') || '';
+          lbCap.textContent = trigger.getAttribute('data-lightbox-cap') || '';
+          lb.style.display = 'flex';
+        }
+      });
+      if (lb) {
+        lb.addEventListener('click', function () {
+          lb.style.display = 'none';
+        });
+      }
+
+      // Instant Ctrl+K / Cmd+K Search Palette
+      var modal = document.getElementById('cmdSearchModal');
+      var inp = document.getElementById('cmdSearchInput');
+      var resBox = document.getElementById('cmdSearchResults');
+      var curLang = modal ? (modal.getAttribute('data-lang') || 'tr') : 'tr';
+      function openSearch() {
+        if (!modal || !inp) return;
+        modal.style.display = 'flex';
+        inp.focus();
+      }
+      function closeSearch() {
+        if (modal) modal.style.display = 'none';
+      }
+      document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openSearch();
+        } else if (e.key === 'Escape') {
+          closeSearch();
+        }
+      });
+      if (modal) {
+        modal.addEventListener('click', function (e) {
+          if (e.target === modal) closeSearch();
+        });
+      }
+      var sTimer;
+      if (inp && resBox) {
+        inp.addEventListener('input', function () {
+          clearTimeout(sTimer);
+          var q = inp.value.trim();
+          if (q.length < 2) { resBox.innerHTML = ''; return; }
+          sTimer = setTimeout(function () {
+            fetch('/api/search?lang=' + encodeURIComponent(curLang) + '&q=' + encodeURIComponent(q))
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                if (!d.items || d.items.length === 0) {
+                  resBox.innerHTML = '<div style="padding:14px; font-size:13px; color:var(--ink-muted);">Sonuç bulunamadı.</div>';
+                  return;
+                }
+                resBox.innerHTML = d.items.map(function (it) {
+                  return '<a href="/' + curLang + '/makaleler/' + it.slug + '" style="display:block; padding:10px 12px; border-radius:7px; text-decoration:none; color:var(--ink); border-bottom:1px solid var(--border);">' +
+                    '<div style="font-weight:600; font-size:14px;">' + it.title + '</div>' +
+                    '<div style="font-size:12px; color:var(--ink-muted); margin-top:2px;">' + it.category + ' · ' + (it.author_name || 'Tirendâz') + ' · ' + it.published_at + '</div>' +
+                    '</a>';
+                }).join('');
+              });
+          }, 220);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import { getAuthenticatedAdmin } from '../../lib/auth';
+import { getDb } from '../../db/database';
+import { SUPPORTED_LANGS } from '../../i18n/translations';
+
+const admin = getAuthenticatedAdmin(Astro.cookies);
+if (!admin) return Astro.redirect('/yonetim/login', 302);
+
+const db = getDb();
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') || 'add');
+  if (action === 'delete') {
+    const id = Number(form.get('id') || 0);
+    if (id > 0) db.prepare(`DELETE FROM glossary_terms WHERE id = ?`).run(id);
+  } else {
+    const lang = String(form.get('lang') || 'tr');
+    const term = String(form.get('term') || '').trim();
+    const definition = String(form.get('definition') || '').trim();
+    const preferred = String(form.get('preferred_seo_term') || '').trim();
+    const replaceRaw = String(form.get('replace_from') || '').trim();
+    const replaceJson = JSON.stringify(replaceRaw.split(',').map((s) => s.trim()).filter(Boolean));
+    if (term && definition) {
+      db.prepare(`
+        INSERT OR REPLACE INTO glossary_terms (lang, term, definition, preferred_seo_term, replace_from_json)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(lang, term, definition, preferred, replaceJson);
+    }
+  }
+}
+
+const terms = db.prepare(`SELECT * FROM glossary_terms ORDER BY lang ASC, term ASC`).all() as Array<any>;
+---
+
+<AdminLayout title="Okçuluk Sözlüğü & SEO" active="glossary" username={admin.username}>
+  <div class="topbar">
+    <div>
+      <h1>Okçuluk Terim Sözlüğü &amp; SEO Kuralları</h1>
+      <p class="topbar-sub">Buraya eklediğiniz terimler hem okuyucuda tooltip açar hem SEO Asistanı’nın kelime önerilerini besler</p>
+    </div>
+  </div>
+
+  <div style="display:grid; grid-template-columns:360px 1fr; gap:22px; align-items:start;">
+    <form method="post" class="card" style="position:sticky; top:78px;">
+      <h2 class="card-title">Yeni Terim Ekle</h2>
+      <p class="card-sub">Kural tabanlı sözlük (LLM kullanılmaz)</p>
+
+      <label class="fl">Dil</label>
+      <select name="lang">
+        {SUPPORTED_LANGS.map((l) => <option value={l}>{l.toUpperCase()}</option>)}
+      </select>
+
+      <label class="fl">Okçuluk Terimi</label>
+      <input type="text" name="term" required placeholder="ör. zihgîr…" />
+
+      <label class="fl">Okuyucuda Görünecek Kısa Açıklama</label>
+      <textarea name="definition" rows="3" required placeholder="Başparmak çekişinde kirişi tutan geleneksel okçu yüzüğü…"></textarea>
+
+      <label class="fl">SEO İçin Tercih Edilen Karşılık</label>
+      <input type="text" name="preferred_seo_term" placeholder="ör. zihgîr…" />
+
+      <label class="fl">Yerine Önerilecek Zayıf İfadeler (virgülle)</label>
+      <input type="text" name="replace_from" placeholder="parmak yüzüğü, okçu yüzüğü…" />
+
+      <button type="submit" class="btn btn-primary" style="margin-top:16px; width:100%; justify-content:center;">Sözlüğe Ekle</button>
+    </form>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px;">
+      {terms.map((item) => {
+        let aliases: string[] = [];
+        try { aliases = JSON.parse(item.replace_from_json || '[]'); } catch {}
+        return (
+          <article class="card" style="margin:0; padding:18px; display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-family:var(--font-serif); font-size:20px; color:var(--adm-accent);">{item.term}</strong>
+              <span class="badge badge-gray">{item.lang.toUpperCase()}</span>
+            </div>
+            <p style="margin:0; font-size:13.5px; line-height:1.55; color:var(--adm-muted);">{item.definition}</p>
+            {item.preferred_seo_term && aliases.length > 0 && (
+              <div style="font-size:12px; background:#FDF6E7; border-left:3px solid #C68B2C; padding:7px 10px; border-radius:0 6px 6px 0; color:#6D4B12;">
+                <strong>SEO Kuralı:</strong> {aliases.join(', ')} → <strong>{item.preferred_seo_term}</strong>
+              </div>
+            )}
+            <form method="post" style="margin-top:auto; padding-top:8px; text-align:right;">
+              <input type="hidden" name="action" value="delete" />
+              <input type="hidden" name="id" value={item.id} />
+              <button type="submit" class="btn btn-sm btn-danger">Kaldır</button>
+            </form>
+          </article>
+        );
+      })}
+    </div>
+  </div>
+</AdminLayout>

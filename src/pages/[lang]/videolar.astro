@@ -1,0 +1,96 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getDb } from '../../db/database';
+import { isValidLang, t, type Lang } from '../../i18n/translations';
+import { extractYouTubeId } from '../../lib/markdown';
+
+const langParam = Astro.params.lang;
+if (!isValidLang(langParam)) return Astro.redirect('/tr/videolar', 302);
+const lang: Lang = langParam;
+
+const yearParam = (Astro.url.searchParams.get('year') || '').trim();
+const selectedYear = /^\d{4}$/.test(yearParam) ? yearParam : '';
+
+const db = getDb();
+const catNames = lang === 'en' ? ['Videos'] : ['Videolar', 'Videos'];
+const placeholders = catNames.map(() => '?').join(',');
+
+const yearRows = db.prepare(`
+  SELECT substr(published_at, 1, 4) AS yr, COUNT(*) AS cnt
+  FROM articles
+  WHERE lang = ? AND status = 'published' AND category IN (${placeholders})
+  GROUP BY yr ORDER BY yr DESC
+`).all(lang, ...catNames) as Array<{ yr: string; cnt: number }>;
+
+const videos = (selectedYear
+  ? db.prepare(`
+      SELECT id, slug, title, subtitle, content_md, cover_image, published_at
+      FROM articles
+      WHERE lang = ? AND status = 'published' AND category IN (${placeholders}) AND substr(published_at, 1, 4) = ?
+      ORDER BY published_at DESC, id DESC
+    `).all(lang, ...catNames, selectedYear)
+  : db.prepare(`
+      SELECT id, slug, title, subtitle, content_md, cover_image, published_at
+      FROM articles
+      WHERE lang = ? AND status = 'published' AND category IN (${placeholders})
+      ORDER BY published_at DESC, id DESC
+    `).all(lang, ...catNames)) as Array<any>;
+---
+
+<BaseLayout
+  lang={lang}
+  title={`${t(lang, 'navVideos')} — Tirendâz`}
+  canonicalPath={`/${lang}/videolar`}
+  alternateLinks={{ tr: '/tr/videolar', en: '/en/videolar', hu: '/hu/videolar', pl: '/pl/videolar' }}
+  activeNav="videos"
+>
+  <style>
+    .year-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:28px; padding-bottom:16px; border-bottom:1px solid var(--border); font-family:var(--font-ui); }
+    .year-pill { padding:6px 13px; border:1px solid var(--border); border-radius:99px; background:var(--surface); color:var(--ink); text-decoration:none; font-size:13px; font-weight:600; }
+    .year-pill.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+    .video-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:24px; }
+    .video-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; display:flex; flex-direction:column; }
+    .video-thumb { position:relative; aspect-ratio:16/9; background:#121715; overflow:hidden; display:block; }
+    .video-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+    .play-badge { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:52px; height:52px; border-radius:50%; background:rgba(16,22,20,0.82); color:#fff; display:flex; align-items:center; justify-content:center; font-size:20px; border:2px solid rgba(255,255,255,0.8); }
+    .video-body { padding:18px; display:flex; flex-direction:column; gap:8px; flex:1; }
+    .video-body h2 { font-family:var(--font-serif); font-size:20px; margin:0; line-height:1.28; }
+    .video-body h2 a { color:var(--ink); text-decoration:none; }
+    .video-body h2 a:hover { color:var(--accent); }
+    .video-body p { font-size:14px; color:var(--ink-muted); margin:0; line-height:1.55; }
+  </style>
+
+  <main class="wide-container">
+    <h1 style="font-family:var(--font-serif); font-size:36px; margin:0 0 8px;">{t(lang, 'navVideos')} ({videos.length})</h1>
+    <p style="font-family:var(--font-ui); font-size:14.5px; color:var(--ink-muted); margin:0 0 22px;">
+      Tüm videolar doğrudan site üzerinden oynatılabilir; açıklamalar yönetim panelinden düzenlenebilir.
+    </p>
+
+    <div class="year-bar">
+      <a href={`/${lang}/videolar`} class={`year-pill ${!selectedYear ? 'active' : ''}`}>{t(lang, 'allYears')}</a>
+      {yearRows.map((yr) => (
+        <a href={`/${lang}/videolar?year=${yr.yr}`} class={`year-pill ${selectedYear === yr.yr ? 'active' : ''}`}>{yr.yr} ({yr.cnt})</a>
+      ))}
+    </div>
+
+    <div class="video-grid">
+      {videos.map((v) => {
+        const ytId = extractYouTubeId(v.content_md || '');
+        const thumb = ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : (v.cover_image || '');
+        return (
+          <article class="video-card">
+            <a class="video-thumb" href={`/${lang}/makaleler/${v.slug}`}>
+              {thumb && <img src={thumb} alt={v.title} loading="lazy" />}
+              <span class="play-badge" aria-hidden="true">▶</span>
+            </a>
+            <div class="video-body">
+              <div style="font-family:var(--font-ui); font-size:12px; color:var(--accent-2); font-weight:600;">{v.published_at}</div>
+              <h2><a href={`/${lang}/makaleler/${v.slug}`}>{v.title}</a></h2>
+              <p>{v.subtitle}</p>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  </main>
+</BaseLayout>

@@ -1,0 +1,271 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import { getAuthenticatedAdmin, logAudit } from '../../../lib/auth';
+import { getDb } from '../../../db/database';
+import { SUPPORTED_LANGS } from '../../../i18n/translations';
+
+const admin = getAuthenticatedAdmin(Astro.cookies);
+if (!admin) return Astro.redirect('/yonetim/login', 302);
+
+const db = getDb();
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') || '');
+  const id = Number(form.get('id') || 0);
+  if (action === 'trash' && id > 0) {
+    db.prepare(`UPDATE articles SET status = 'trash', updated_at = datetime('now') WHERE id = ?`).run(id);
+    logAudit(admin.id, 'trash_article', 'article', String(id), 'Çöp kutusuna taşındı');
+  }
+}
+
+// URL-synced filters & pagination (20 per page — Web Interface Guidelines)
+const langFilter = Astro.url.searchParams.get('lang') || 'all';
+const catFilter = (Astro.url.searchParams.get('cat') || '').trim();
+const yearFilter = (Astro.url.searchParams.get('year') || '').trim();
+const qFilter = (Astro.url.searchParams.get('q') || '').trim();
+const page = Math.max(1, Number(Astro.url.searchParams.get('page') || '1') || 1);
+const perPage = 20;
+
+const whereParts: string[] = [`a.status != 'trash'`];
+const params: any[] = [];
+
+if (langFilter !== 'all' && SUPPORTED_LANGS.includes(langFilter as any)) {
+  whereParts.push(`a.lang = ?`);
+  params.push(langFilter);
+}
+if (catFilter) {
+  whereParts.push(`a.category = ?`);
+  params.push(catFilter);
+}
+if (/^\d{4}$/.test(yearFilter)) {
+  whereParts.push(`substr(a.published_at, 1, 4) = ?`);
+  params.push(yearFilter);
+}
+if (qFilter) {
+  whereParts.push(`(a.title LIKE ? OR a.slug LIKE ?)`);
+  params.push(`%${qFilter}%`, `%${qFilter}%`);
+}
+
+const whereSql = whereParts.join(' AND ');
+const totalCount = (db.prepare(`SELECT COUNT(*) AS c FROM articles a WHERE ${whereSql}`).get(...params) as any).c;
+const totalPages = Math.max(1, Math.ceil(totalCount / perPage));
+const safePage = Math.min(page, totalPages);
+const offset = (safePage - 1) * perPage;
+
+const rows = db.prepare(`
+  SELECT a.id, a.group_id, a.lang, a.slug, a.title, a.category, a.cover_image, a.status, a.published_at, au.name AS author_name
+  FROM articles a
+  LEFT JOIN authors au ON au.id = a.author_id
+  WHERE ${whereSql}
+  ORDER BY a.published_at DESC, a.id DESC
+  LIMIT ? OFFSET ?
+`).all(...params, perPage, offset) as Array<any>;
+
+const categories = db.prepare(`SELECT DISTINCT category FROM articles WHERE status != 'trash' ORDER BY category ASC`).all() as Array<{ category: string }>;
+const years = db.prepare(`SELECT DISTINCT substr(published_at, 1, 4) AS yr FROM articles WHERE status != 'trash' AND length(published_at) >= 4 ORDER BY yr DESC`).all() as Array<{ yr: string }>;
+
+function buildPageUrl(p: number): string {
+  const sp = new URLSearchParams();
+  if (langFilter !== 'all') sp.set('lang', langFilter);
+  if (catFilter) sp.set('cat', catFilter);
+  if (yearFilter) sp.set('year', yearFilter);
+  if (qFilter) sp.set('q', qFilter);
+  sp.set('page', String(p));
+  return `/yonetim/makaleler?${sp.toString()}`;
+}
+---
+
+<AdminLayout title="Makaleler & Çeviri" active="articles" username={admin.username}>
+  <style>
+    .filter-bar {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 0.7fr auto auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .lang-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .art-row-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .art-thumb {
+      width: 52px;
+      height: 36px;
+      border-radius: 5px;
+      object-fit: cover;
+      background: #EFECE5;
+      border: 1px solid var(--adm-border);
+      flex-shrink: 0;
+    }
+    .art-title-link {
+      color: var(--adm-ink);
+      font-weight: 600;
+      text-decoration: none;
+      display: block;
+      max-width: 420px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .art-title-link:hover { color: var(--adm-accent); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .translate-select {
+      width: auto;
+      padding: 5px 8px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+    .pager {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid #EFECE4;
+      font-size: 13px;
+      color: var(--adm-muted);
+    }
+    @media (max-width: 960px) {
+      .filter-bar { grid-template-columns: 1fr; }
+    }
+  </style>
+
+  <div class="topbar">
+    <div>
+      <h1>Makaleler ve İçerikler</h1>
+      <p class="topbar-sub tabular">Toplam {totalCount} kayıt · Sayfa {safePage} / {totalPages}</p>
+    </div>
+    <a href="/yonetim/makaleler/duzenle" class="btn btn-primary">+ Yeni Makale Ekle</a>
+  </div>
+
+  <!-- Clean Filter & Search Card -->
+  <div class="card" style="padding:16px 20px;">
+    <div class="lang-tabs">
+      <a href="/yonetim/makaleler" class={`btn btn-sm ${langFilter === 'all' ? 'btn-primary' : ''}`}>Tüm Diller</a>
+      {SUPPORTED_LANGS.map((l) => (
+        <a href={`/yonetim/makaleler?lang=${l}`} class={`btn btn-sm ${langFilter === l ? 'btn-primary' : ''}`}>{l.toUpperCase()}</a>
+      ))}
+    </div>
+
+    <form method="get" action="/yonetim/makaleler" class="filter-bar">
+      {langFilter !== 'all' && <input type="hidden" name="lang" value={langFilter} />}
+      <input type="text" name="q" value={qFilter} placeholder="Başlık veya URL ara…" autocomplete="off" />
+      <select name="cat" aria-label="Kategori">
+        <option value="">Tüm Kategoriler</option>
+        {categories.map((c) => <option value={c.category} selected={catFilter === c.category}>{c.category}</option>)}
+      </select>
+      <select name="year" aria-label="Yıl">
+        <option value="">Tüm Yıllar</option>
+        {years.map((y) => <option value={y.yr} selected={yearFilter === y.yr}>{y.yr}</option>)}
+      </select>
+      <button type="submit" class="btn btn-primary">Filtrele</button>
+      {(qFilter || catFilter || yearFilter) && <a href="/yonetim/makaleler" class="btn">Temizle</a>}
+    </form>
+  </div>
+
+  <!-- Paginated Clean Table -->
+  <div class="card">
+    {rows.length === 0 ? (
+      <p style="margin:0; font-size:14px; color:var(--adm-muted);">Seçtiğiniz filtrelere uyan makale bulunamadı.</p>
+    ) : (
+      <table>
+        <thead>
+          <tr>
+            <th>Makale</th>
+            <th>Kategori</th>
+            <th>Yazar</th>
+            <th>Tarih</th>
+            <th>Durum</th>
+            <th>Otomatik Çevir</th>
+            <th>İşlem</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr>
+              <td>
+                <div class="art-row-title">
+                  {r.cover_image ? (
+                    <img class="art-thumb" src={r.cover_image} alt="" width="52" height="36" loading="lazy" />
+                  ) : (
+                    <div class="art-thumb" aria-hidden="true"></div>
+                  )}
+                  <div style="min-width:0;">
+                    <a href={`/yonetim/makaleler/duzenle?id=${r.id}`} class="art-title-link" title={r.title}>{r.title}</a>
+                    <div style="font-size:11.5px; color:var(--adm-muted);">{r.lang.toUpperCase()} · /{r.lang}/makaleler/{r.slug.slice(0, 38)}</div>
+                  </div>
+                </div>
+              </td>
+              <td><span class="badge badge-gray">{r.category}</span></td>
+              <td style="font-size:13px;">{r.author_name || '—'}</td>
+              <td class="tabular" style="font-size:12.5px; color:var(--adm-muted); white-space:nowrap;">{r.published_at}</td>
+              <td>
+                <span class={`badge ${r.status === 'published' ? 'badge-green' : 'badge-amber'}`}>
+                  {r.status === 'published' ? 'Yayında' : 'Taslak'}
+                </span>
+              </td>
+              <td>
+                <select class="translate-select" data-article-id={r.id} aria-label="Dile çevir">
+                  <option value="">Çevir…</option>
+                  {SUPPORTED_LANGS.filter((l) => l !== r.lang).map((target) => (
+                    <option value={target}>→ {target.toUpperCase()}</option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <div style="display:flex; gap:6px;">
+                  <a href={`/yonetim/makaleler/duzenle?id=${r.id}`} class="btn btn-sm">Düzenle</a>
+                  <form method="post" style="margin:0;" onsubmit="return confirm('Bu makale çöp kutusuna taşınsın mı?');">
+                    <input type="hidden" name="action" value="trash" />
+                    <input type="hidden" name="id" value={r.id} />
+                    <button type="submit" class="btn btn-sm btn-danger">Sil</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+
+    {totalPages > 1 && (
+      <div class="pager tabular">
+        <span>Gösterilen: {offset + 1}–{Math.min(offset + perPage, totalCount)} / {totalCount}</span>
+        <div style="display:flex; gap:8px;">
+          {safePage > 1 && <a href={buildPageUrl(safePage - 1)} class="btn btn-sm">← Önceki</a>}
+          {safePage < totalPages && <a href={buildPageUrl(safePage + 1)} class="btn btn-sm">Sonraki →</a>}
+        </div>
+      </div>
+    )}
+  </div>
+
+  <script is:inline>
+    document.querySelectorAll('.translate-select').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        var target = sel.value;
+        if (!target) return;
+        var id = Number(sel.getAttribute('data-article-id'));
+        sel.disabled = true;
+        fetch('/api/admin/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ articleId: id, targetLang: target })
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (data.ok && data.editUrl) window.location.href = data.editUrl;
+            else { alert(data.error || 'Çeviri hatası'); sel.disabled = false; sel.value = ''; }
+          })
+          .catch(function () { alert('Bağlantı hatası'); sel.disabled = false; sel.value = ''; });
+      });
+    });
+  </script>
+</AdminLayout>
