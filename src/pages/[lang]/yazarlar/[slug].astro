@@ -26,6 +26,19 @@ const articles = db.prepare(`
   WHERE author_id = ? AND lang = ? AND status = 'published'
   ORDER BY published_at DESC
 `).all(author.id, lang) as Array<any>;
+const siteUrl = (process.env.SITE_URL || 'https://www.tirendaz.com').replace(/\/$/, '');
+const authorJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  mainEntity: {
+    '@type': 'Person',
+    name: author.name,
+    description: bio,
+    url: `${siteUrl}/${lang}/yazarlar/${author.slug}`,
+    ...(author.avatar_url ? { image: author.avatar_url } : {}),
+    ...(author.affiliation ? { affiliation: { '@type': 'Organization', name: author.affiliation } } : {}),
+  },
+};
 ---
 
 <BaseLayout
@@ -39,6 +52,7 @@ const articles = db.prepare(`
     hu: `/hu/yazarlar/${author.slug}`,
     pl: `/pl/yazarlar/${author.slug}`,
   }}
+  jsonLd={authorJsonLd}
   activeNav="authors"
 >
   <style>

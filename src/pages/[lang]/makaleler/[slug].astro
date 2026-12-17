@@ -81,6 +81,41 @@ const apaCitation = buildApa7Citation({
   url: persistentUrl,
   lang,
 });
+
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Article',
+      headline: article.title,
+      description: article.meta_description || article.subtitle || '',
+      inLanguage: lang,
+      datePublished: article.published_at,
+      dateModified: (article.updated_at || article.published_at || '').slice(0, 10),
+      mainEntityOfPage: persistentUrl,
+      ...(article.cover_image ? { image: [article.cover_image] } : {}),
+      author: {
+        '@type': 'Person',
+        name: article.author_name || 'Tirendâz',
+        ...(article.author_slug ? { url: `${siteUrl}/${lang}/yazarlar/${article.author_slug}` } : {}),
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'Tirendâz Geleneksel Türk Okçuluğu',
+        url: siteUrl,
+        logo: { '@type': 'ImageObject', url: 'https://www.tirendaz.com/img/tirendaz_logo.png' },
+      },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: t(lang, 'navHome'), item: `${siteUrl}/${lang}/` },
+        { '@type': 'ListItem', position: 2, name: article.category || t(lang, 'navArticles'), item: `${siteUrl}/${lang}/arama` },
+        { '@type': 'ListItem', position: 3, name: article.title, item: persistentUrl },
+      ],
+    },
+  ],
+};
 ---
 
 <BaseLayout
@@ -89,6 +124,8 @@ const apaCitation = buildApa7Citation({
   description={article.meta_description || article.subtitle}
   canonicalPath={`/${lang}/makaleler/${article.slug}`}
   alternateLinks={alternateLinks}
+  ogImage={article.cover_image || 'https://www.tirendaz.com/img/tirendaz_logo.png'}
+  jsonLd={articleJsonLd}
   isArticle={true}
   activeNav="articles"
 >

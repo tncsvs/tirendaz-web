@@ -9,6 +9,8 @@ interface Props {
   canonicalPath?: string;
   alternateLinks?: Partial<Record<Lang, string>>;
   isArticle?: boolean;
+  ogImage?: string;
+  jsonLd?: Record<string, any>;
   activeNav?: 'home' | 'articles' | 'videos' | 'news' | 'galleries' | 'publications' | 'authors' | 'about';
 }
 
@@ -19,6 +21,8 @@ const {
   canonicalPath = `/${lang}/`,
   alternateLinks,
   isArticle = false,
+  ogImage = 'https://www.tirendaz.com/img/tirendaz_logo.png',
+  jsonLd,
   activeNav = 'home',
 } = Astro.props;
 
@@ -42,6 +46,13 @@ const canonicalUrl = `${siteUrl}${canonicalPath}`;
   <meta property="og:description" content={description} />
   <meta property="og:type" content={isArticle ? 'article' : 'website'} />
   <meta property="og:url" content={canonicalUrl} />
+  <meta property="og:image" content={ogImage} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content={ogImage} />
+  <link rel="alternate" type="application/rss+xml" title={`Tirendâz RSS (${lang.toUpperCase()})`} href={`${siteUrl}/${lang}/rss.xml`} />
+  {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />

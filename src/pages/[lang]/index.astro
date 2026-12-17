@@ -46,6 +46,31 @@ const popularTerms: Record<Lang, string[]> = {
   hu: ['majra', 'távlövészet', 'zihgir'],
   pl: ['majra', 'zekier', 'łucznictwo tureckie'],
 };
+const siteUrl = (process.env.SITE_URL || 'https://www.tirendaz.com').replace(/\/$/, '');
+const homeJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'Tirendâz Geleneksel Türk Okçuluğu',
+      url: siteUrl,
+      logo: 'https://www.tirendaz.com/img/tirendaz_logo.png',
+      foundingDate: '2004',
+      founder: { '@type': 'Person', name: 'Dr. Murat Özveri' },
+    },
+    {
+      '@type': 'WebSite',
+      name: 'Tirendâz',
+      url: `${siteUrl}/${lang}/`,
+      inLanguage: lang,
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${siteUrl}/${lang}/arama?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ],
+};
 ---
 
 <BaseLayout
@@ -54,6 +79,7 @@ const popularTerms: Record<Lang, string[]> = {
   description={t(lang, 'heroSubtitle')}
   canonicalPath={`/${lang}/`}
   alternateLinks={{ tr: '/tr/', en: '/en/', hu: '/hu/', pl: '/pl/' }}
+  jsonLd={homeJsonLd}
   activeNav="home"
 >
   <style>
