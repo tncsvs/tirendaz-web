@@ -7,278 +7,144 @@ interface Props {
 
 const { lang } = Astro.props;
 
-interface BowHotspot {
-  id: string;
-  x: number; // % from left
-  y: number; // % from top
-  zoom: number;
-  name: Record<Lang, string>;
-  materials: Record<Lang, string>;
-  desc: Record<Lang, string>;
-}
-
-const HOTSPOTS: BowHotspot[] = [
-  {
-    id: 'kabza',
-    x: 42.5,
-    y: 43.5,
-    zoom: 2.35,
-    name: {
-      tr: 'Kabza ve İbrancak (Çelik)',
-      en: 'Kabza (Grip) & Çelik Shim',
-      hu: 'Kabza (Markolat) és Çelik',
-      pl: 'Kabza (Majdan) i klin Çelik',
-    },
-    materials: {
-      tr: 'Akçaağaç çekirdek · Kırmızı tezhipli deri · Kemik ibrancak',
-      en: 'Maple core · Lacquered leather · Bone çelik shim',
-      hu: 'Juhar mag · Lakkozott bőr · Csont ék',
-      pl: 'Rdzeń klonowy · Skóra lakierowana · Kościany klin',
-    },
-    desc: {
-      tr: 'Yayın esnemeyen merkez tutamağıdır. Tam ortasındaki fildişi/kemik ibrancak (çelik), iki manda boynuzu şeridinin birleşimini kilitleyerek çekiş kuvvetini iki kanada dengeli dağıtır.',
-      en: 'The rigid central handle of the bow. The bone shim (çelik) at its center locks the seam between the two horn strips and balances draw tension across both limbs.',
-      hu: 'Az íj merev középső markolata. A közepén elhelyezett csonték (çelik) rögzíti a két szarulemez találkozását és egyenletesen osztja el a feszültséget.',
-      pl: 'Sztywny uchwyt centralny łuku. Kościany klin (çelik) pośrodku blokuje połączenie dwóch listew rogowych i równoważy siłę naciągu na obu ramionach.',
-    },
-  },
-  {
-    id: 'sal',
-    x: 44.0,
-    y: 32.5,
-    zoom: 2.3,
-    name: {
-      tr: 'Sal (Çalışan Kanat)',
-      en: 'Sal (Working Limb)',
-      hu: 'Sal (Rugózó íjkar)',
-      pl: 'Sal (Pracujące ramię)',
-    },
-    materials: {
-      tr: 'Manda boynuzu (karın) · Akçaağaç · Aşil tendonu (sırt) · Balık tutkalı',
-      en: 'Water buffalo horn (belly) · Maple · Achilles sinew (back) · Fish glue',
-      hu: 'Bivalyszarv (has) · Juhar · Achilles-ín (hát) · Halenyv',
-      pl: 'Róg bawołu (brzusiec) · Klon · Ścięgno Achillesa (grzbiet) · Klej rybi',
-    },
-    desc: {
-      tr: 'Yayın bükülerek enerji depolayan esnek koludur. Karındaki manda boynuzu basınca, sırttaki aşil tendonu gerilime direnir; balık tutkalı bu katmanları tek parça gibi birleştirir.',
-      en: 'The flexing energy-storing arm of the composite bow. Buffalo horn resists compression on the belly while Achilles sinew handles tension on the back, bonded with fish glue.',
-      hu: 'A kompozit íj hajlékony, energiát tároló szakasza. A szaru a nyomást, az ín a húzást viseli, a rétegeket pedig halenyv köti össze.',
-      pl: 'Elastyczna część ramienia magazynująca energię. Róg bawołu znosi ściskanie, ścięgno Achillesa rozciąganie, a całość spaja klej rybi.',
-    },
-  },
-  {
-    id: 'kasan',
-    x: 41.2,
-    y: 20.5,
-    zoom: 2.35,
-    name: {
-      tr: 'Kasan (Tezhipli Geçiş Bölgesi)',
-      en: 'Kasan (Rigid Outer Limb)',
-      hu: 'Kasan (Merev átmeneti zóna)',
-      pl: 'Kasan (Sztywna strefa przejściowa)',
-    },
-    materials: {
-      tr: 'Üçgen sırtlı akçaağaç · Altın tezhipli deri · Aşil tendonu',
-      en: 'Ridged maple · Gold-gilded leather · Sinew backing',
-      hu: 'Gerinces juhar · Aranyozott bőr · Ínborítás',
-      pl: 'Klon z grzbietem · Skóra ze złoceniem · Podkład ze ścięgna',
-    },
-    desc: {
-      tr: 'Esnek sal ile sert baş arasındaki üçgen mahyalı geçiş bölgesidir. Kolların yana burkulmasını önler ve geleneksel altın tezhip süslemeleriyle korunur.',
-      en: 'The triangular-ridged transition zone between the working limb and tip. It prevents lateral twist and carries traditional gilded Ottoman scrollwork.',
-      hu: 'A rugózó sal és a merev vég közötti gerinces átmenet, amely megakadályozza a karok csavarodását és aranyozott díszítést visel.',
-      pl: 'Strefa przejściowa z wyraźnym grzbietem między pracującym ramieniem a gryfem. Zapobiega skręcaniu ramion i nosi złocone ornamenty.',
-    },
-  },
-  {
-    id: 'bas',
-    x: 24.0,
-    y: 12.2,
-    zoom: 2.5,
-    name: {
-      tr: 'Baş / Siyah ve Tonç',
-      en: 'Baş / Siyah (Tip) & Nock',
-      hu: 'Baş / Siyah (Szarv) és idegakasztó',
-      pl: 'Baş / Siyah (Gryf) i zaczep cięciwy',
-    },
-    materials: {
-      tr: 'Sert akçaağaç · Kırmızı deri sargı · Tonç (kiriş yuvası)',
-      en: 'Hard maple · Crimson wrap · Carved string nock (tonç)',
-      hu: 'Kemény juhar · Vörös bandázs · Faragott idegvájat (tonç)',
-      pl: 'Twardy klon · Owijka karmazynowa · Wycięcie na cięciwę (tonç)',
-    },
-    desc: {
-      tr: 'Yayın ileri kıvrılan esnemez kaldıraç uçlarıdır. Modern makaralı yaylardaki kam etkisi gibi kiriş hızını artırarak kısa Türk yayına yüksek çıkış hızı kazandırır.',
-      en: 'The rigid, forward-angled lever tips. Acting like a natural mechanical cam, they multiply string velocity and give the short Turkish bow exceptional arrow speed.',
-      hu: 'Az íj előrehajló, merev emelőkarjai. Mechanikai erőkarhatásukkal növelik a vessző kezdősebességét a rövid török íjakon.',
-      pl: 'Sztywne, wygięte do przodu dźwignie końcowe. Działają jak naturalna przekładnia, zwiększając prędkość wylotową strzały.',
-    },
-  },
-  {
-    id: 'oklar',
-    x: 58.0,
-    y: 69.5,
-    zoom: 2.1,
-    name: {
-      tr: 'Osmanlı Okları (Yelek & Gez)',
-      en: 'Ottoman Arrows (Fletching & Nock)',
-      hu: 'Oszmán nyílvesszők (Tollazás)',
-      pl: 'Strzały osmańskie (Lotki i osada)',
-    },
-    materials: {
-      tr: 'Çam / kayın gövde · Doğal kuş tüyü yelek · Boynuz gez',
-      en: 'Pine / beech shaft · Natural feather fletching · Horn nock',
-      hu: 'Fenyő / bükk pálca · Természetes madártoll · Szaru ajak',
-      pl: 'Promień sosnowy / bukowy · Lotki z piór · Nasadka rogowa',
-    },
-    desc: {
-      tr: 'Türk yayının yüksek hızına uyum sağlaması için uçtan ortaya doğru incelen (namlu profilli) gövdeye, alçak kesimli yeleklere ve hassas boynuz geze sahiptir.',
-      en: 'Barreled wooden shafts tapering toward both ends, paired with low-profile natural fletching and horn-reinforced nocks engineered for high-velocity flight.',
-      hu: 'Hordó profilú fa nyílvesszők alacsony vágású természetes tollakkal és szaruval erősített ajakkal a nagy sebességű repüléshez.',
-      pl: 'Beczułkowane promienie drewniane z niskimi lotkami z piór i wzmocnionymi rogowo osadami, stworzone do szybkiego lotu.',
-    },
-  },
-];
-
-const HEADINGS: Record<Lang, { kicker: string; title: string; sub: string; reset: string; hint: string }> = {
+const COPY: Record<Lang, {
+  kicker: string;
+  title: string;
+  sub: string;
+  explode: string;
+  assemble: string;
+  reset: string;
+  hint: string;
+  parts: Array<{ id: string; name: string; mats: string; desc: string }>;
+}> = {
   tr: {
-    kicker: 'İnteraktif Müze İncelemesi',
-    title: 'Osmanlı Türk Yayının Bölümleri',
-    sub: 'Fotoğraf üzerindeki noktalara veya parça isimlerine tıklayarak ilgili bölüme yakınlaşın ve malzeme yapısını inceleyin.',
-    reset: 'Tam Görünüm',
-    hint: 'Yakınlaşmak için yay üzerindeki işaretlere tıklayın',
+    kicker: 'İnteraktif 3D Müze İncelemesi',
+    title: 'Osmanlı Boynuz Yayının Anatomisi (3D)',
+    sub: 'Yayı fareyle 360° çevirin, yakınlaştırın veya parçalara tıklayarak kabza, ibrancak (çelik), kemik eşik ve 4 doğal malzeme katmanını inceleyin.',
+    explode: 'Katmanları Ayır',
+    assemble: 'Birleştir',
+    reset: 'Sıfırla',
+    hint: 'Sürükleyerek 360° döndürün · Tekerlekle yakınlaştırın',
+    parts: [
+      {
+        id: 'kabza',
+        name: 'Kabza',
+        mats: 'Akçaağaç çekirdek · Kobalt pul tezhipli deri · Altın kenar şeridi',
+        desc: 'Yayın el ile kavranan, sırtı hafif kavisli esnemeyen merkez tutamağıdır. Tüm çekiş kuvvetinin iki kanada dengeli biçimde aktarılmasını sağlar.',
+      },
+      {
+        id: 'ibrancak',
+        name: 'İbrancak (Çelik)',
+        mats: 'Kemik / Fildişi ara takozu · Manda boynuzu karın birleşimi',
+        desc: 'Kabzadan ayrı bir parçadır: yayın yalnızca karın (manda boynuzu) yüzünde, iki ayrı boynuz şeridinin tam ortada birleştiği dikişe sıfır gömülen ince beyaz kemik takozudur.',
+      },
+      {
+        id: 'sal',
+        name: 'Sal (Çalışan Kanat)',
+        mats: 'Manda boynuzu (karın) · Balık tutkalı · Akçaağaç · Aşil tendonu (sırt)',
+        desc: 'Yayın bükülerek enerji depolayan esnek koludur. Karındaki parlak siyah manda boynuzu basınca, sırttaki aşil tendonu ise çekmeye direnir.',
+      },
+      {
+        id: 'kasan',
+        name: 'Kasan (Tezhipli Geçiş)',
+        mats: 'Kobalt–turkuaz pul desenli deri · Altın kenar şeridi · Akçaağaç',
+        desc: 'Esnek sal ile sert baş arasındaki üçgen sırtlı yarı-sert geçiş bölgesidir; kolların burkulmasını önler ve altın kenarlı tezhipli deriyle korunur.',
+      },
+      {
+        id: 'esik',
+        name: 'Kemik Eşik (Kiriş Eşiği)',
+        mats: 'Oyma süt beyazı kemik · Kasan–Baş dizi',
+        desc: 'Kasan ile başın birleştiği dizde, karın yüzüne oturtulan cilalı beyaz kemik yastıktır. Kiriş bu eşiğe yaslanarak atış anında kola ivme kazandırır.',
+      },
+      {
+        id: 'bas',
+        name: 'Baş (Siyah) & Tonç',
+        mats: 'Vernikli akçaağaç · Sinir sargı · Tonç (kiriş yuvası) · İpek çile',
+        desc: 'İleri kıvrılan esnemez kaldıraç uçlarıdır. Sinir sargı ile güçlendirilmiş tonç yuvasına oturan kiriş, kısa Türk yayına olağanüstü ok hızı kazandırır.',
+      },
+    ],
   },
   en: {
-    kicker: 'Interactive Museum Inspection',
-    title: 'Anatomy of a Turkish Composite Bow',
-    sub: 'Click any hotspot on the photograph or part list to zoom in and explore its craftsmanship and natural materials.',
-    reset: 'Full View',
-    hint: 'Click any marker on the bow to zoom in',
+    kicker: 'Interactive 3D Museum Inspection',
+    title: 'Anatomy of an Ottoman Horn Bow (3D)',
+    sub: 'Drag to rotate 360°, scroll to zoom, or click any part to inspect the kabza, belly çelik shim, bone string bridge, and 4 composite layers.',
+    explode: 'Explode Layers',
+    assemble: 'Assemble',
+    reset: 'Reset',
+    hint: 'Drag to rotate 360° · Scroll to zoom',
+    parts: [
+      { id: 'kabza', name: 'Kabza (Grip)', mats: 'Maple core · Cobalt scale-painted leather · Gold trim', desc: 'The rigid central handle gripped by the archer, distributing draw tension evenly across both limbs.' },
+      { id: 'ibrancak', name: 'İbrancak (Çelik)', mats: 'Bone / Ivory belly shim · Water buffalo horn seam', desc: 'Distinct from the grip itself: a thin white bone shim inlaid flush on the black buffalo-horn belly where the two horn strips meet at center.' },
+      { id: 'sal', name: 'Sal (Working Limb)', mats: 'Buffalo horn · Fish glue · Maple · Achilles sinew', desc: 'The flexing energy-storing arm where horn resists compression and sinew resists tension.' },
+      { id: 'kasan', name: 'Kasan (Outer Limb)', mats: 'Cobalt-turquoise scale leather · Gold edge trim', desc: 'The semi-rigid ridged transition zone preventing limb twist and bearing gilded scale artwork.' },
+      { id: 'esik', name: 'Bone String Bridge', mats: 'Carved white bone · Kasan–Siyah knee', desc: 'A polished white bone pad seated at the belly knee where the bowstring rests, accelerating release.' },
+      { id: 'bas', name: 'Baş (Siyah) & Nock', mats: 'Varnished maple · Sinew collar · String nock', desc: 'Rigid forward-angled lever tips with a sinew-wrapped collar and carved nock (tonç) multiplying arrow velocity.' },
+    ],
   },
   hu: {
-    kicker: 'Interaktív Múzeumi Vizsgálat',
-    title: 'A Török Kompozit Íj Részei',
-    sub: 'Kattintson a fényképen lévő pontokra vagy a részlistára a nagyításhoz és az anyagok megismeréséhez.',
-    reset: 'Teljes nézet',
-    hint: 'Kattintson az íj pontjaira a nagyításhoz',
+    kicker: 'Interaktív 3D Múzeumi Vizsgálat',
+    title: 'Az Oszmán Szaruíj Anatómiája (3D)',
+    sub: 'Forgassa 360°-ban, nagyítson, vagy kattintson a részekre a kabza, a hasoldali csonték (çelik) és a 4 természetes réteg megtekintéséhez.',
+    explode: 'Rétegek szétválasztása',
+    assemble: 'Összeillesztés',
+    reset: 'Alaphelyzet',
+    hint: 'Húzással forgatható · Görgővel nagyítható',
+    parts: [
+      { id: 'kabza', name: 'Kabza (Markolat)', mats: 'Juhar mag · Kobalt pikkelyes bőr · Aranyszegély', desc: 'Az íj merev középső markolata, amely egyenletesen osztja el a húzóerőt a két kar között.' },
+      { id: 'ibrancak', name: 'İbrancak (Çelik)', mats: 'Fehér csonték · Bivalyszarv találkozás', desc: 'A markolattól elkülönülő elem: a fekete szaruhas közepébe süllyesztett vékony fehér csonték a két szarulemez között.' },
+      { id: 'sal', name: 'Sal (Rugózó kar)', mats: 'Bivalyszarv · Halenyv · Juhar · Achilles-ín', desc: 'Az íj energiát tároló hajlékony szakasza, ahol a szaru nyomást, az ín húzást visel.' },
+      { id: 'kasan', name: 'Kasan', mats: 'Kobalt-türkiz pikkelyes bőr · Aranyszegély', desc: 'A csavarodást gátló merev átmeneti zóna aranyozott pikkelymintával.' },
+      { id: 'esik', name: 'Csont idegzsámoly', mats: 'Faragott fehér csont', desc: 'A kasan és a szarv találkozásánál ülő fehér csontpárna, amelyre az ideg támaszkodik.' },
+      { id: 'bas', name: 'Baş (Siyah) & Tonç', mats: 'Lakkozott juhar · Ínbandázs · Idegvájat', desc: 'Előrehajló merev emelőkarok, amelyek növelik a nyílvessző sebességét.' },
+    ],
   },
   pl: {
-    kicker: 'Interaktywna Analiza Muzealna',
-    title: 'Budowa Tureckiego Łuku Kompozytowego',
-    sub: 'Kliknij punkty na zdjęciu lub listę części, aby przybliżyć detal i poznać jego naturalne materiały.',
-    reset: 'Pełny widok',
-    hint: 'Kliknij punkty na łuku, aby przybliżyć',
+    kicker: 'Interaktywna Analiza 3D',
+    title: 'Anatomia Osmańskiego Łuku Rogowego (3D)',
+    sub: 'Obracaj łuk o 360°, przybliżaj lub klikaj części, aby zbadać kabzę, kościany klin (ibrancak/çelik) i 4 naturalne warstwy.',
+    explode: 'Rozdziel warstwy',
+    assemble: 'Złóż',
+    reset: 'Resetuj',
+    hint: 'Przeciągnij, aby obrócić · Przewiń, aby przybliżyć',
+    parts: [
+      { id: 'kabza', name: 'Kabza (Majdan)', mats: 'Rdzeń klonowy · Skóra z kobaltową łuską · Złoty brzeg', desc: 'Sztywny uchwyt centralny łuku równomiernie przenoszący siłę naciągu na oba ramiona.' },
+      { id: 'ibrancak', name: 'İbrancak (Çelik)', mats: 'Biały klin kościany · Spoina rogu bawołu', desc: 'Odrębny element od majdanu: cienki biały klin z kości wpuszczony wyłącznie po stronie brzuśca w miejscu styku listew rogowych.' },
+      { id: 'sal', name: 'Sal (Ramię)', mats: 'Róg bawołu · Klej rybi · Klon · Ścięgno Achillesa', desc: 'Elastyczna część magazynująca energię — róg znosi ściskanie, a ścięgno rozciąganie.' },
+      { id: 'kasan', name: 'Kasan', mats: 'Kobaltowo-turkusowa łuska · Złote obramowanie', desc: 'Półsztywna strefa przejściowa zapobiegająca skręcaniu ramion.' },
+      { id: 'esik', name: 'Kościany mostek', mats: 'Rzeźbiona biała kość', desc: 'Polerowana biała podkładka kościana pod cięciwę na kolanie kasan–siyah.' },
+      { id: 'bas', name: 'Baş (Siyah) & Tonç', mats: 'Lakierowany klon · Owijka ze ścięgna · Zaczep', desc: 'Sztywne dźwignie końcowe zwiększające prędkość początkową strzały.' },
+    ],
   },
 };
 
-const h = HEADINGS[lang];
+const c = COPY[lang];
 ---
 
-<section class="wide-container" style="padding-top: 12px; padding-bottom: 44px;">
+<section class="wide-container" style="padding-top: 10px; padding-bottom: 44px;">
   <style>
-    .bow-anatomy-box {
+    .bow3d-card {
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--bg);
       overflow: hidden;
       display: grid;
-      grid-template-columns: 1.08fr 0.92fr;
+      grid-template-columns: 1.32fr 0.68fr;
       align-items: stretch;
     }
 
-    /* Left: Interactive Zoomable Real Photo */
-    .bow-stage {
+    .bow3d-viewport {
       position: relative;
-      background: #FFFFFF;
-      overflow: hidden;
-      min-height: 430px;
-      max-height: 500px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      height: 465px;
+      background: radial-gradient(circle at 50% 42%, #FAF8F4 0%, #EFEBE2 72%, #E3DDD0 100%);
       border-right: 1px solid var(--border);
+      overflow: hidden;
+      cursor: grab;
       user-select: none;
     }
-    .bow-zoom-layer {
-      position: relative;
-      height: 100%;
-      max-height: 490px;
-      aspect-ratio: 682 / 1024;
-      transform-origin: center center;
-      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .bow-zoom-layer img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-    }
+    .bow3d-viewport:active { cursor: grabbing; }
+    #homeBowCanvas { width: 100%; height: 100%; display: block; }
 
-    /* Interactive Hotspot Pins */
-    .hs-pin {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      border: 2px solid #FFFFFF;
-      background: rgba(30, 77, 59, 0.9);
-      box-shadow: 0 2px 10px rgba(0,0,0,0.28);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-      z-index: 4;
-      transition: transform 0.2s, background 0.2s;
-    }
-    .hs-pin::after {
-      content: "";
-      position: absolute;
-      inset: -5px;
-      border-radius: 50%;
-      border: 1.5px solid rgba(198, 156, 83, 0.65);
-      animation: hsPulse 2.4s infinite ease-out;
-    }
-    .hs-pin:hover, .hs-pin.active {
-      background: #9E7B3B;
-      transform: translate(-50%, -50%) scale(1.18);
-      z-index: 6;
-    }
-    .hs-dot-core {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #FFFFFF;
-    }
-    .hs-float-label {
-      position: absolute;
-      left: 28px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: rgba(20, 26, 24, 0.88);
-      color: #F7F3EA;
-      font-family: var(--font-ui);
-      font-size: 11px;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 5px;
-      white-space: nowrap;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 0.18s;
-    }
-    .hs-pin:hover .hs-float-label,
-    .hs-pin.active .hs-float-label {
-      opacity: 1;
-    }
-
-    @keyframes hsPulse {
-      0% { transform: scale(0.95); opacity: 0.8; }
-      100% { transform: scale(1.65); opacity: 0; }
-    }
-
-    .bow-stage-top {
+    .bow3d-hud-top {
       position: absolute;
       top: 12px;
       left: 14px;
@@ -287,235 +153,678 @@ const h = HEADINGS[lang];
       justify-content: space-between;
       align-items: center;
       pointer-events: none;
-      z-index: 8;
+      z-index: 6;
+      gap: 8px;
     }
-    .bow-hint-pill {
+    .bow3d-hint {
       font-family: var(--font-ui);
       font-size: 11.5px;
       color: #525B63;
-      background: rgba(255,255,255,0.9);
-      border: 1px solid #E0E2DC;
+      background: rgba(255,255,255,0.86);
+      border: 1px solid rgba(29,33,36,0.1);
       padding: 4px 10px;
       border-radius: 99px;
+      backdrop-filter: blur(6px);
     }
-    .bow-reset-btn {
+    .bow3d-btns {
       pointer-events: auto;
+      display: flex;
+      gap: 6px;
+    }
+    .bow3d-mini-btn {
       font-family: var(--font-ui);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 99px;
+      border: 1px solid rgba(29,33,36,0.16);
+      background: rgba(255,255,255,0.9);
+      color: #1D2124;
+      cursor: pointer;
+    }
+    .bow3d-mini-btn.active {
       background: #1E4D3B;
       color: #FFFFFF;
-      border: none;
-      padding: 5px 12px;
-      border-radius: 99px;
-      cursor: pointer;
-      display: none;
+      border-color: #1E4D3B;
     }
-    .bow-reset-btn.visible { display: inline-flex; }
 
-    /* Right: Info & Part Selector */
-    .bow-info-col {
-      padding: 28px 32px;
+    /* 3D Projected Pins ON the Bow */
+    #homeBowPins {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+    .b3d-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+    .b3d-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #1E4D3B;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+      flex-shrink: 0;
+    }
+    .b3d-pin.active .b3d-dot { background: #C69C53; transform: scale(1.25); }
+    .b3d-tag {
+      background: rgba(20, 26, 24, 0.86);
+      color: #F7F3EA;
+      font-family: var(--font-ui);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 5px;
+      white-space: nowrap;
+      border: 1px solid rgba(198,156,83,0.45);
+    }
+
+    /* Right Panel */
+    .bow3d-info {
+      padding: 24px 26px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 20px;
+      gap: 14px;
       background: var(--bg);
     }
-    .bow-kicker {
+    .bow3d-kicker { font-family: var(--font-ui); font-size: 11.5px; font-weight: 700; color: var(--accent-2); margin-bottom: 4px; }
+    .bow3d-info h2 { font-family: var(--font-serif); font-size: 25px; line-height: 1.2; margin: 0 0 8px; color: var(--ink); }
+    .bow3d-sub { font-family: var(--font-ui); font-size: 13px; line-height: 1.5; color: var(--ink-muted); margin: 0 0 14px; }
+    .bow3d-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .bow3d-chip {
       font-family: var(--font-ui);
       font-size: 12px;
-      font-weight: 700;
-      color: var(--accent-2);
-      margin-bottom: 6px;
-    }
-    .bow-info-col h2 {
-      font-family: var(--font-serif);
-      font-size: clamp(24px, 2.4vw, 30px);
-      line-height: 1.2;
-      margin: 0 0 8px;
-      color: var(--ink);
-    }
-    .bow-sub {
-      font-family: var(--font-ui);
-      font-size: 13.5px;
-      line-height: 1.55;
-      color: var(--ink-muted);
-      margin: 0 0 18px;
-    }
-
-    .part-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      margin-bottom: 18px;
-      font-family: var(--font-ui);
-    }
-    .part-chip {
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--ink);
-      padding: 6px 12px;
-      border-radius: 6px;
-      font-size: 12.5px;
-      font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
-    .part-chip:hover { border-color: var(--accent); }
-    .part-chip.active {
-      background: var(--accent);
-      color: #FFFFFF;
-      border-color: var(--accent);
-    }
-
-    .detail-box {
+    .bow3d-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .bow3d-detail {
       background: var(--surface);
       border-left: 3px solid var(--accent-2);
       border-radius: 0 8px 8px 0;
-      padding: 16px 18px;
+      padding: 14px 16px;
     }
-    .detail-box h3 {
-      font-family: var(--font-serif);
-      font-size: 22px;
-      margin: 0 0 6px;
-      color: var(--ink);
-    }
-    .detail-mats {
-      font-family: var(--font-ui);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent);
-      margin-bottom: 8px;
-    }
-    .detail-box p {
-      font-size: 15.5px;
-      line-height: 1.62;
-      color: var(--ink-muted);
-      margin: 0;
-    }
+    .bow3d-detail h3 { font-family: var(--font-serif); font-size: 20px; margin: 0 0 5px; color: var(--ink); }
+    .bow3d-detail .mats { font-family: var(--font-ui); font-size: 11.5px; font-weight: 600; color: var(--accent); margin-bottom: 7px; }
+    .bow3d-detail p { font-size: 14.5px; line-height: 1.58; color: var(--ink-muted); margin: 0; }
 
-    @media (max-width: 900px) {
-      .bow-anatomy-box { grid-template-columns: 1fr; }
-      .bow-stage { border-right: none; border-bottom: 1px solid var(--border); min-height: 360px; max-height: 410px; }
-      .bow-info-col { padding: 22px 18px; }
+    @media (max-width: 960px) {
+      .bow3d-card { grid-template-columns: 1fr; }
+      .bow3d-viewport { height: 350px; border-right: none; border-bottom: 1px solid var(--border); }
     }
   </style>
 
-  <div class="bow-anatomy-box" id="bowAnatomyRoot">
-    <!-- Left: Real Photo with Clickable Zoom Hotspots -->
-    <div class="bow-stage">
-      <div class="bow-stage-top">
-        <span class="bow-hint-pill" id="bowHintPill">{h.hint}</span>
-        <button type="button" class="bow-reset-btn" id="bowResetBtn">{h.reset}</button>
+  <div class="bow3d-card" id="bow3dRoot" data-explode-label={c.explode} data-assemble-label={c.assemble}>
+    <div class="bow3d-viewport" id="bow3dViewport">
+      <div class="bow3d-hud-top">
+        <span class="bow3d-hint">{c.hint}</span>
+        <div class="bow3d-btns">
+          <button type="button" id="b3dExplodeBtn" class="bow3d-mini-btn">{c.explode}</button>
+          <button type="button" id="b3dResetBtn" class="bow3d-mini-btn">{c.reset}</button>
+        </div>
       </div>
-
-      <div class="bow-zoom-layer" id="bowZoomLayer">
-        <img src="/images/ottoman-bow-anatomy.jpg" alt={h.title} loading="lazy" />
-        {HOTSPOTS.map((hs) => (
-          <button
-            type="button"
-            class="hs-pin"
-            style={`left:${hs.x}%; top:${hs.y}%;`}
-            data-hs-id={hs.id}
-            data-hs-x={hs.x}
-            data-hs-y={hs.y}
-            data-hs-zoom={hs.zoom}
-            data-hs-name={hs.name[lang]}
-            data-hs-mats={hs.materials[lang]}
-            data-hs-desc={hs.desc[lang]}
-            aria-label={hs.name[lang]}
-          >
-            <span class="hs-dot-core"></span>
-            <span class="hs-float-label">{hs.name[lang]}</span>
-          </button>
-        ))}
-      </div>
+      <canvas id="homeBowCanvas"></canvas>
+      <div id="homeBowPins"></div>
     </div>
 
-    <!-- Right: Part Buttons & Description Card -->
-    <div class="bow-info-col">
+    <div class="bow3d-info">
       <div>
-        <div class="bow-kicker">{h.kicker}</div>
-        <h2>{h.title}</h2>
-        <p class="bow-sub">{h.sub}</p>
+        <div class="bow3d-kicker">{c.kicker}</div>
+        <h2>{c.title}</h2>
+        <p class="bow3d-sub">{c.sub}</p>
 
-        <div class="part-chips">
-          {HOTSPOTS.map((hs) => (
-            <button type="button" class="part-chip" data-chip-id={hs.id}>
-              {hs.name[lang]}
+        <div class="bow3d-chips">
+          {c.parts.map((p, idx) => (
+            <button
+              type="button"
+              class={`bow3d-chip ${idx === 0 ? 'active' : ''}`}
+              data-part-id={p.id}
+              data-part-name={p.name}
+              data-part-mats={p.mats}
+              data-part-desc={p.desc}
+            >
+              {p.name}
             </button>
           ))}
         </div>
 
-        <div class="detail-box">
-          <h3 id="bowDetailName">{HOTSPOTS[0].name[lang]}</h3>
-          <div class="detail-mats" id="bowDetailMats">{HOTSPOTS[0].materials[lang]}</div>
-          <p id="bowDetailDesc">{HOTSPOTS[0].desc[lang]}</p>
+        <div class="bow3d-detail">
+          <h3 id="b3dName">{c.parts[0].name}</h3>
+          <div class="mats" id="b3dMats">{c.parts[0].mats}</div>
+          <p id="b3dDesc">{c.parts[0].desc}</p>
         </div>
       </div>
     </div>
   </div>
 
-  <script is:inline>
-    (function () {
-      var root = document.getElementById('bowAnatomyRoot');
-      if (!root) return;
-      var zoomLayer = document.getElementById('bowZoomLayer');
-      var resetBtn = document.getElementById('bowResetBtn');
-      var nameEl = document.getElementById('bowDetailName');
-      var matsEl = document.getElementById('bowDetailMats');
-      var descEl = document.getElementById('bowDetailDesc');
+  <script>
+    import * as THREE from 'three';
 
-      var pins = root.querySelectorAll('.hs-pin');
-      var chips = root.querySelectorAll('.part-chip');
+    const root = document.getElementById('bow3dRoot');
+    const viewport = document.getElementById('bow3dViewport');
+    const canvas = document.getElementById('homeBowCanvas') as HTMLCanvasElement | null;
+    const pinsContainer = document.getElementById('homeBowPins');
 
-      function resetZoom() {
-        zoomLayer.style.transform = 'scale(1) translate(0%, 0%)';
-        resetBtn.classList.remove('visible');
-        pins.forEach(function (p) { p.classList.remove('active'); });
-        chips.forEach(function (c) { c.classList.remove('active'); });
+    if (root && viewport && canvas && pinsContainer) {
+      // ===== 1. PROCEDURAL TEXTURES MATCHING THE 5 REAL CLOSE-UP PHOTOS =====
+      function createCobaltScaleLeatherTexture() {
+        const c = document.createElement('canvas');
+        c.width = 1024; c.height = 256;
+        const ctx = c.getContext('2d')!;
+
+        // Deep obsidian-black sal transitioning into luminous cobalt-turquoise scales at kabza & kasan (Photos 1–4!)
+        const g = ctx.createLinearGradient(0, 0, 1024, 0);
+        g.addColorStop(0.00, '#1B3A8A'); // Kabza cobalt blue
+        g.addColorStop(0.14, '#16181C'); // Sal glossy black with turquoise edge dashes
+        g.addColorStop(0.55, '#142E6E'); // Deep royal blue kasan
+        g.addColorStop(0.84, '#0E7596'); // Bright turquoise kasan knee (Photo 2 & 5!)
+        g.addColorStop(1.00, '#7B4622');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 1024, 256);
+
+        // Bright golden-ochre leather trim borders running full length (visible in ALL 5 photos!)
+        ctx.fillStyle = '#D9AA44';
+        ctx.fillRect(0, 0, 1024, 24);
+        ctx.fillRect(0, 232, 1024, 24);
+
+        // Draw overlapping Ottoman cobalt-turquoise fish-scale / scallop pattern on Kabza (0..130) & Kasan (520..960)
+        function drawScales(xStart: number, xEnd: number) {
+          for (let row = 0; row < 6; row++) {
+            const y = 38 + row * 32;
+            const xOff = (row % 2) * 14;
+            for (let x = xStart; x < xEnd; x += 28) {
+              ctx.beginPath();
+              ctx.arc(x + xOff, y, 13, 0, Math.PI * 2);
+              ctx.fillStyle = x > 740 ? 'rgba(22, 175, 206, 0.72)' : 'rgba(32, 128, 198, 0.65)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(182, 232, 248, 0.72)';
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+              // Tiny pearl/gold dot inside each scale (Photo 3 & 4!)
+              ctx.fillStyle = 'rgba(244, 224, 152, 0.9)';
+              ctx.beginPath();
+              ctx.arc(x + xOff, y, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        drawScales(6, 132);
+        drawScales(520, 950);
+
+        // Fine pebbled skin bump map
+        const b = document.createElement('canvas');
+        b.width = 512; b.height = 128;
+        const bctx = b.getContext('2d')!;
+        bctx.fillStyle = '#808080';
+        bctx.fillRect(0, 0, 512, 128);
+        for (let i = 0; i < 3600; i++) {
+          const v = 95 + Math.floor(Math.random() * 80);
+          bctx.fillStyle = `rgb(${v},${v},${v})`;
+          bctx.fillRect(Math.random() * 512, Math.random() * 128, 2, 2);
+        }
+
+        const map = new THREE.CanvasTexture(c);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const bump = new THREE.CanvasTexture(b);
+        bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+        bump.repeat.set(4, 1);
+        return { map, bump };
       }
 
-      function focusPart(id) {
-        var targetPin = root.querySelector('.hs-pin[data-hs-id="' + id + '"]');
-        if (!targetPin) return;
-
-        var x = parseFloat(targetPin.getAttribute('data-hs-x') || '50');
-        var y = parseFloat(targetPin.getAttribute('data-hs-y') || '50');
-        var z = parseFloat(targetPin.getAttribute('data-hs-zoom') || '2.2');
-
-        // Pan toward clicked hotspot while zooming smoothly
-        var tx = (50 - x) * 0.72;
-        var ty = (50 - y) * 0.72;
-        zoomLayer.style.transform = 'scale(' + z + ') translate(' + tx + '%, ' + ty + '%)';
-        resetBtn.classList.add('visible');
-
-        pins.forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-hs-id') === id); });
-        chips.forEach(function (c) { c.classList.toggle('active', c.getAttribute('data-chip-id') === id); });
-
-        nameEl.textContent = targetPin.getAttribute('data-hs-name') || '';
-        matsEl.textContent = targetPin.getAttribute('data-hs-mats') || '';
-        descEl.textContent = targetPin.getAttribute('data-hs-desc') || '';
+      function createHornTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#191716';
+        ctx.fillRect(0, 0, 512, 128);
+        for (let i = 0; i < 180; i++) {
+          const y = Math.random() * 128;
+          ctx.strokeStyle = i % 4 === 0 ? 'rgba(110,92,74,0.2)' : 'rgba(8,7,6,0.42)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
       }
 
-      pins.forEach(function (pin) {
-        pin.addEventListener('click', function () {
-          var id = pin.getAttribute('data-hs-id');
-          if (pin.classList.contains('active')) resetZoom();
-          else focusPart(id);
-        });
+      function createChestnutMapleTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d')!;
+        const g = ctx.createLinearGradient(0, 0, 512, 0);
+        g.addColorStop(0, '#B8763C');
+        g.addColorStop(0.6, '#945324');
+        g.addColorStop(1, '#773F1A'); // Rich varnished chestnut-amber siyah (Photo 1 & 3!)
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 512, 128);
+        for (let i = 0; i < 140; i++) {
+          const y = Math.random() * 128;
+          ctx.strokeStyle = 'rgba(58, 26, 8, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y + (Math.random() - 0.5) * 6); ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      }
+
+      // ===== 2. SCENE, SOFT STUDIO LIGHTS & SOFT FLOOR SHADOW =====
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 100);
+      camera.position.set(0, 0.85, 8.8);
+
+      scene.add(new THREE.HemisphereLight(0xfffdf8, 0xd4cab8, 1.05));
+      const key = new THREE.DirectionalLight(0xfff6e8, 1.5);
+      key.position.set(3.5, 8, 5.5);
+      key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.camera.left = -6; key.shadow.camera.right = 6;
+      key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
+      key.shadow.radius = 6;
+      scene.add(key);
+
+      const fill = new THREE.DirectionalLight(0xd9eff7, 0.72);
+      fill.position.set(-5, 2.5, 4);
+      scene.add(fill);
+
+      const warmRim = new THREE.DirectionalLight(0xffcf88, 0.85);
+      warmRim.position.set(0, -1, -7);
+      scene.add(warmRim);
+
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(20, 14),
+        new THREE.ShadowMaterial({ opacity: 0.15 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -2.15;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // ===== 3. PROCEDURAL 3D OTTOMAN HORN BOW (STRUNG PROFILE LIKE PHOTO 2 & 5!) =====
+      const bowRoot = new THREE.Group();
+      scene.add(bowRoot);
+
+      // Authentic strung Turkish composite bow profile (gentle setback kabza, sweeping sal & kasan, sharp knee with Bone Bridge, angled siyah tips)
+      const halfCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.00,  0.42, 0),   // 0.00: Center Kabza (back) & Ibrancak/Celik (belly!)
+        new THREE.Vector3(0.42,  0.46, 0),   // 0.11: Kabza shoulder
+        new THREE.Vector3(1.50,  0.88, 0),   // 0.36: Sal (working limb)
+        new THREE.Vector3(2.68,  0.96, 0),   // 0.62: Kasan sweep
+        new THREE.Vector3(3.45,  0.56, 0),   // 0.82: Sharp Kasan-Bas knee (Kemik Esik sits on belly!)
+        new THREE.Vector3(4.02, -0.18, 0),   // 0.95: Varnished Siyah paddle + Tonc notch
+        new THREE.Vector3(4.22, -0.44, 0),   // 1.00: Tip end
+      ]);
+
+      const limbWidth = (t: number) => {
+        if (t < 0.08) return 0.175 + (t / 0.08) * 0.04;
+        if (t < 0.78) return 0.245 - (t - 0.08) * 0.07;
+        return Math.max(0.085, 0.19 - (t - 0.78) * 0.45);
+      };
+
+      function buildStrip(opts: {
+        tStart: number; tEnd: number; steps: number;
+        widthFn: (t: number) => number;
+        thickFn: (t: number) => number;
+        normalOffsetFn: (t: number) => number;
+        mirror: boolean;
+        material: THREE.Material;
+      }) {
+        const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+        const ringPts = 12;
+        for (let i = 0; i <= opts.steps; i++) {
+          const t = opts.tStart + (opts.tEnd - opts.tStart) * (i / opts.steps);
+          const p = halfCurve.getPoint(t);
+          const tan = halfCurve.getTangent(t).normalize();
+          // Outward normal pointing toward the BACK (upper/outer face) of the bow
+          const normal = new THREE.Vector3(-tan.y, tan.x, 0).normalize();
+          if (normal.y < 0) normal.negate();
+
+          const halfW = opts.widthFn(t) * 0.5;
+          const halfT = opts.thickFn(t) * 0.5;
+          const nOff = opts.normalOffsetFn(t);
+          const cx = opts.mirror ? -p.x : p.x;
+          const cy = p.y;
+          const nx = opts.mirror ? -normal.x : normal.x;
+          const ny = normal.y;
+
+          for (let j = 0; j < ringPts; j++) {
+            const ang = (j / ringPts) * Math.PI * 2;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            const sqC = Math.sign(ca) * Math.pow(Math.abs(ca), 0.62);
+            const sqS = Math.sign(sa) * Math.pow(Math.abs(sa), 0.62);
+            positions.push(cx + nx * (nOff + sqS * halfT), cy + ny * (nOff + sqS * halfT), sqC * halfW);
+            uvs.push(t, j / ringPts);
+          }
+        }
+        for (let i = 0; i < opts.steps; i++) {
+          for (let j = 0; j < ringPts; j++) {
+            const a = i * ringPts + j, b = i * ringPts + ((j + 1) % ringPts);
+            const c = (i + 1) * ringPts + ((j + 1) % ringPts), d = (i + 1) * ringPts + j;
+            if (opts.mirror) indices.push(a, c, b, a, d, c);
+            else indices.push(a, b, c, a, c, d);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, opts.material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        return mesh;
+      }
+
+      const hornMat = new THREE.MeshPhysicalMaterial({
+        map: createHornTexture(),
+        roughness: 0.16,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+      });
+      const glueMat = new THREE.MeshPhysicalMaterial({
+        color: 0xD99632,
+        roughness: 0.16,
+        clearcoat: 0.9,
+        transmission: 0.35,
+        thickness: 0.12,
+      });
+      const mapleMat = new THREE.MeshPhysicalMaterial({
+        map: createChestnutMapleTexture(),
+        roughness: 0.28,
+        clearcoat: 0.78,
+        clearcoatRoughness: 0.14,
+      });
+      const leatherMaps = createCobaltScaleLeatherTexture();
+      const backLeatherMat = new THREE.MeshPhysicalMaterial({
+        map: leatherMaps.map,
+        bumpMap: leatherMaps.bump,
+        bumpScale: 0.014,
+        roughness: 0.24,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.14,
+      });
+      const boneMat = new THREE.MeshPhysicalMaterial({
+        color: 0xF5EFE0,
+        roughness: 0.18,
+        clearcoat: 0.88,
+        clearcoatRoughness: 0.1,
+      });
+      const sinewWrapMat = new THREE.MeshStandardMaterial({ color: 0x5E3B25, roughness: 0.55 });
+      const stringMat = new THREE.MeshStandardMaterial({ color: 0xE8DEC8, roughness: 0.65 });
+
+      const layerHorn = new THREE.Group();
+      const layerGlue = new THREE.Group();
+      const layerMaple = new THREE.Group();
+      const layerBack = new THREE.Group();
+      const layerDetails = new THREE.Group();
+      bowRoot.add(layerHorn, layerGlue, layerMaple, layerBack, layerDetails);
+
+      const bridgePoints: THREE.Vector3[] = [];
+      const nockPoints: THREE.Vector3[] = [];
+
+      [false, true].forEach((mirror) => {
+        // 1. Manda Boynuzu (BELLY — lower side, stops cleanly at t=0.81 before Kemik Esik!)
+        layerHorn.add(buildStrip({
+          tStart: 0.008, tEnd: 0.815, steps: 50,
+          widthFn: (t) => limbWidth(t) * 0.94,
+          thickFn: (t) => t < 0.12 ? 0.075 : 0.044,
+          normalOffsetFn: () => -0.042,
+          mirror, material: hornMat,
+        }));
+
+        // 2. Balik Tutkali (amber organic glue seam)
+        layerGlue.add(buildStrip({
+          tStart: 0.01, tEnd: 0.815, steps: 36,
+          widthFn: (t) => limbWidth(t) * 0.91,
+          thickFn: () => 0.011,
+          normalOffsetFn: () => -0.014,
+          mirror, material: glueMat,
+        }));
+
+        // 3. Akcaagac (maple core extending all the way into the varnished chestnut Siyah tip!)
+        layerMaple.add(buildStrip({
+          tStart: 0.0, tEnd: 1.0, steps: 60,
+          widthFn: (t) => limbWidth(t),
+          thickFn: (t) => t > 0.82 ? 0.088 * (1 - (t - 0.82) * 1.4) : 0.044,
+          normalOffsetFn: (t) => t > 0.82 ? 0.0 : 0.012,
+          mirror, material: mapleMat,
+        }));
+
+        // 4. Asil Tendonu + Cobalt-Turquoise Scale Leather Back (with raised Kabza swell on BACK!)
+        layerBack.add(buildStrip({
+          tStart: 0.0, tEnd: 0.84, steps: 54,
+          widthFn: (t) => limbWidth(t) * 1.03,
+          thickFn: (t) => t < 0.11 ? 0.068 : 0.032,
+          normalOffsetFn: (t) => t < 0.11 ? 0.056 : 0.048,
+          mirror, material: backLeatherMat,
+        }));
+
+        // 5. Creamy-White Sculpted Bone String Bridge (Kemik Esik) on the BELLY knee (Photo 1, 2, 5!)
+        const kp = halfCurve.getPoint(0.825);
+        const ktan = halfCurve.getTangent(0.825).normalize();
+        const knorm = new THREE.Vector3(-ktan.y, ktan.x, 0).normalize();
+        if (knorm.y < 0) knorm.negate();
+        const bx = mirror ? -kp.x : kp.x;
+        const by = kp.y;
+        const bnx = mirror ? -knorm.x : knorm.x;
+        const bny = knorm.y;
+
+        const bridgePos = new THREE.Vector3(bx - bnx * 0.058, by - bny * 0.058, 0);
+        bridgePoints.push(bridgePos);
+
+        const bGeo = new THREE.SphereGeometry(0.082, 16, 14);
+        bGeo.scale(1.4, 0.72, 0.92);
+        const bridge = new THREE.Mesh(bGeo, boneMat);
+        bridge.position.copy(bridgePos);
+        bridge.rotation.z = Math.atan2(ktan.y, mirror ? -ktan.x : ktan.x);
+        bridge.castShadow = true;
+        layerDetails.add(bridge);
+
+        // Sinew collar & carved Tonc nock on Siyah (Photo 1 & 5!)
+        layerDetails.add(buildStrip({
+          tStart: 0.92, tEnd: 0.945, steps: 6,
+          widthFn: (t) => limbWidth(t) * 1.08,
+          thickFn: () => 0.082,
+          normalOffsetFn: () => 0,
+          mirror, material: sinewWrapMat,
+        }));
+
+        const np = halfCurve.getPoint(0.955);
+        const nPos = new THREE.Vector3(mirror ? -np.x : np.x, np.y, 0);
+        nockPoints.push(nPos);
+
+        const notch = new THREE.Mesh(
+          new THREE.BoxGeometry(0.04, 0.032, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0x26140B, roughness: 0.8 })
+        );
+        notch.position.copy(nPos);
+        layerDetails.add(notch);
       });
 
-      chips.forEach(function (chip) {
-        chip.addEventListener('click', function () {
-          var id = chip.getAttribute('data-chip-id');
-          if (chip.classList.contains('active')) resetZoom();
-          else focusPart(id);
-        });
+      // 6. IBRANCAK (CELIK): Distinct thin white bone shim inlaid ONLY on the BELLY (horn) center seam (Photo 4!)
+      const ibrancak = new THREE.Mesh(
+        new THREE.BoxGeometry(0.034, 0.085, 0.175),
+        boneMat
+      );
+      ibrancak.position.set(0, 0.365, 0); // Clearly on the BELLY (bottom) side, separate from Kabza grip!
+      ibrancak.castShadow = true;
+      layerHorn.add(ibrancak);
+
+      // 7. Taut Silk Bowstring (Cile) looping from Tonc -> over Bone Bridge -> across to opposite Bone Bridge -> Tonc!
+      const stringCurve = new THREE.CatmullRomCurve3([
+        nockPoints[1],
+        new THREE.Vector3(bridgePoints[1].x, bridgePoints[1].y - 0.04, 0),
+        new THREE.Vector3(0, bridgePoints[0].y - 0.05, 0),
+        new THREE.Vector3(bridgePoints[0].x, bridgePoints[0].y - 0.04, 0),
+        nockPoints[0],
+      ], false, 'centripetal', 0.15);
+      const stringMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(stringCurve, 48, 0.015, 8, false),
+        stringMat
+      );
+      stringMesh.castShadow = true;
+      layerDetails.add(stringMesh);
+
+      // ===== 4. 3D PROJECTED PINS (KABZA & IBRANCAK CLEARLY SEPARATED!) =====
+      const PINS = [
+        { id: 'kabza',    label: 'Kabza',            layer: () => layerBack,    pos: new THREE.Vector3(0.00, 0.56, 0.06),  cam: [0, 1.35, 3.1],   look: [0, 0.48, 0],  rotX: 0.35, rotY: 0.15 },
+        { id: 'ibrancak', label: 'İbrancak (Çelik)', layer: () => layerHorn,    pos: new THREE.Vector3(0.00, 0.33, 0.06),  cam: [0.2, -0.75, 2.7], look: [0, 0.36, 0],  rotX: -0.55, rotY: 0.15 },
+        { id: 'sal',      label: 'Sal (4 Katman)',   layer: () => layerMaple,   pos: new THREE.Vector3(-1.55, 0.88, 0.08), cam: [-1.4, 1.4, 4.1], look: [-1.5, 0.86, 0], rotX: 0.15, rotY: -0.2 },
+        { id: 'kasan',    label: 'Kasan',            layer: () => layerBack,    pos: new THREE.Vector3(2.65, 1.04, 0.05),  cam: [2.5, 1.5, 4.0],  look: [2.65, 0.92, 0], rotX: 0.25, rotY: 0.25 },
+        { id: 'esik',     label: 'Kemik Eşik',       layer: () => layerDetails, pos: new THREE.Vector3(3.42, 0.44, 0.08),  cam: [3.5, 0.15, 2.9], look: [3.45, 0.48, 0], rotX: -0.15, rotY: 0.3 },
+        { id: 'bas',      label: 'Baş & Tonç',       layer: () => layerMaple,   pos: new THREE.Vector3(4.06, -0.22, 0.06), cam: [4.2, -0.1, 3.0], look: [3.98, -0.18, 0], rotX: 0.05, rotY: 0.25 },
+      ];
+
+      const pinEls = PINS.map((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'b3d-pin';
+        btn.dataset.pinId = p.id;
+        btn.innerHTML = `<span class="b3d-dot"></span><span class="b3d-tag">${p.label}</span>`;
+        btn.addEventListener('click', (e) => { e.stopPropagation(); focusPart(p.id); });
+        pinsContainer.appendChild(btn);
+        return { ...p, el: btn };
       });
 
-      resetBtn.addEventListener('click', resetZoom);
-    })();
+      // ===== 5. INTERACTION (ORBIT DRAG, SCROLL ZOOM, EXPLODE, FOCUS) =====
+      let exploded = false, explodeVal = 0;
+      let targetCam = new THREE.Vector3(0, 0.85, 8.8);
+      let targetLook = new THREE.Vector3(0, 0.35, 0);
+      let currentLook = new THREE.Vector3(0, 0.35, 0);
+      let rotY = 0, rotX = 0.08, targetRotY = 0, targetRotX = 0.08;
+      let dragging = false, px = 0, py = 0, lastTouch = 0;
+
+      viewport.addEventListener('pointerdown', (e) => { dragging = true; px = e.clientX; py = e.clientY; lastTouch = performance.now(); });
+      window.addEventListener('pointerup', () => { dragging = false; });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        targetRotY += (e.clientX - px) * 0.0075;
+        targetRotX = Math.max(-1.05, Math.min(1.05, targetRotX + (e.clientY - py) * 0.006));
+        px = e.clientX; py = e.clientY;
+        lastTouch = performance.now();
+      });
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        targetCam.z = Math.max(2.1, Math.min(12.5, targetCam.z + e.deltaY * 0.004));
+      }, { passive: false });
+
+      function focusPart(id: string) {
+        const pin = PINS.find((x) => x.id === id);
+        if (pin) {
+          targetCam.set(pin.cam[0], pin.cam[1], pin.cam[2]);
+          targetLook.set(pin.look[0], pin.look[1], pin.look[2]);
+          targetRotX = pin.rotX;
+          targetRotY = pin.rotY;
+          lastTouch = performance.now();
+        }
+        root!.querySelectorAll('.bow3d-chip').forEach((ch) => {
+          const active = ch.getAttribute('data-part-id') === id;
+          ch.classList.toggle('active', active);
+          if (active) {
+            document.getElementById('b3dName')!.textContent = ch.getAttribute('data-part-name') || '';
+            document.getElementById('b3dMats')!.textContent = ch.getAttribute('data-part-mats') || '';
+            document.getElementById('b3dDesc')!.textContent = ch.getAttribute('data-part-desc') || '';
+          }
+        });
+        pinEls.forEach((pe) => pe.el.classList.toggle('active', pe.id === id));
+      }
+
+      root.querySelectorAll('.bow3d-chip').forEach((ch) => {
+        ch.addEventListener('click', () => focusPart(ch.getAttribute('data-part-id') || 'kabza'));
+      });
+
+      const expBtn = document.getElementById('b3dExplodeBtn');
+      expBtn?.addEventListener('click', () => {
+        exploded = !exploded;
+        expBtn.classList.toggle('active', exploded);
+        expBtn.textContent = exploded
+          ? (root.getAttribute('data-assemble-label') || 'Birleştir')
+          : (root.getAttribute('data-explode-label') || 'Katmanları Ayır');
+      });
+
+      document.getElementById('b3dResetBtn')?.addEventListener('click', () => {
+        targetCam.set(0, 0.85, 8.8);
+        targetLook.set(0, 0.35, 0);
+        targetRotY = 0; targetRotX = 0.08;
+        if (exploded && expBtn) expBtn.click();
+      });
+
+      const resize = () => {
+        const w = viewport.clientWidth || 640;
+        const h = viewport.clientHeight || 465;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      };
+      resize();
+      window.addEventListener('resize', resize);
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const clock = new THREE.Clock();
+      const tmp = new THREE.Vector3();
+
+      const tick = () => {
+        requestAnimationFrame(tick);
+        const t = clock.getElapsedTime();
+        if (!reduced) {
+          bowRoot.position.y = Math.sin(t * 1.1) * 0.055;
+          if (!dragging && performance.now() - lastTouch > 4000) {
+            targetRotY += 0.0014;
+          }
+        }
+        rotY += (targetRotY - rotY) * 0.08;
+        rotX += (targetRotX - rotX) * 0.08;
+        bowRoot.rotation.y = rotY;
+        bowRoot.rotation.x = rotX;
+
+        explodeVal += ((exploded ? 1 : 0) - explodeVal) * 0.08;
+        layerHorn.position.y = -0.32 * explodeVal;
+        layerGlue.position.y = -0.14 * explodeVal;
+        layerMaple.position.y = 0.04 * explodeVal;
+        layerBack.position.y = 0.28 * explodeVal;
+
+        camera.position.lerp(targetCam, 0.07);
+        currentLook.lerp(targetLook, 0.07);
+        camera.lookAt(currentLook);
+
+        renderer.render(scene, camera);
+
+        const w = viewport.clientWidth, h = viewport.clientHeight;
+        for (const p of pinEls) {
+          tmp.copy(p.pos);
+          p.layer().localToWorld(tmp);
+          tmp.project(camera);
+          p.el.style.left = `${(tmp.x * 0.5 + 0.5) * w}px`;
+          p.el.style.top = `${(-tmp.y * 0.5 + 0.5) * h}px`;
+          p.el.style.opacity = tmp.z > 1 ? '0' : '1';
+        }
+      };
+      tick();
+    }
   </script>
 </section>
